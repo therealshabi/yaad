@@ -58,11 +58,20 @@ val photoReader by lazy {
 }
 
 suspend fun askAboutPhoto(photo: Bitmap): GenerateContentResponse =
+	askAboutPhotos(listOf(photo))
+
+suspend fun askAboutPhotos(photos: List<Bitmap>): GenerateContentResponse =
 	photoReader.generateContent(
 		content {
-			image(photo)
-			text("Today is ${LocalDate.now()}. Turn this photo into a note.")
-		}
+			photos.forEach { image(it) }
+			text(
+				if (photos.size > 1) {
+					"Today is ${LocalDate.now()}. These photos are sides of the same document (front then back). Turn them into one note."
+				} else {
+					"Today is ${LocalDate.now()}. Turn this photo into a note."
+				},
+			)
+		},
 	)
 
 sealed interface PhotoResult {
@@ -95,6 +104,15 @@ suspend fun readPhoto(context: Context, uri: Uri): PhotoResult {
 	val photo = loadPhoto(context, uri)
 	val json = askAboutPhoto(photo).text.orEmpty()
 	return parseNote(json, savePhoto(context, photo))
+}
+
+/** Front + back (or any two sides) of one document → one note. */
+suspend fun readPhotos(context: Context, uris: List<Uri>): PhotoResult {
+	require(uris.isNotEmpty()) { "Need at least one photo." }
+	val photos = uris.map { loadPhoto(context, it) }
+	val json = askAboutPhotos(photos).text.orEmpty()
+	// Keep the first side as the note thumbnail.
+	return parseNote(json, savePhoto(context, photos.first()))
 }
 
 data class SizeResult(
