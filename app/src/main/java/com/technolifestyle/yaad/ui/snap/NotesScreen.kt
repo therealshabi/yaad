@@ -39,6 +39,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material3.DropdownMenu
@@ -77,7 +79,9 @@ fun NotesScreen(
 	notes: List<Note>,
 	busyMessage: String?,
 	onPhotoReady: (Uri) -> Unit,
+	onBillSidesReady: (List<Uri>) -> Unit,
 	onCompareSizes: (Uri) -> Unit,
+	onCompareEngines: (List<Uri>) -> Unit,
 	onNoteClick: (Note) -> Unit,
 ) {
 	val colors = YaadTheme.colors
@@ -97,10 +101,22 @@ fun NotesScreen(
 		uri?.let(onPhotoReady)
 	}
 
+	val pickBillSides = rememberLauncherForActivityResult(
+		ActivityResultContracts.PickMultipleVisualMedia(maxItems = 2),
+	) { uris ->
+		if (uris.isNotEmpty()) onBillSidesReady(uris)
+	}
+
 	val comparePhoto = rememberLauncherForActivityResult(
 		ActivityResultContracts.PickVisualMedia(),
 	) { uri ->
 		uri?.let(onCompareSizes)
+	}
+
+	val compareEngines = rememberLauncherForActivityResult(
+		ActivityResultContracts.PickMultipleVisualMedia(maxItems = 3),
+	) { uris ->
+		if (uris.isNotEmpty()) onCompareEngines(uris)
 	}
 
 	val takePhoto = rememberLauncherForActivityResult(
@@ -201,9 +217,25 @@ fun NotesScreen(
 							),
 						)
 					},
+					onBillSides = {
+						snapMenuOpen = false
+						pickBillSides.launch(
+							PickVisualMediaRequest(
+								ActivityResultContracts.PickVisualMedia.ImageOnly,
+							),
+						)
+					},
 					onCompareSizes = {
 						snapMenuOpen = false
 						comparePhoto.launch(
+							PickVisualMediaRequest(
+								ActivityResultContracts.PickVisualMedia.ImageOnly,
+							),
+						)
+					},
+					onCompareEngines = {
+						snapMenuOpen = false
+						compareEngines.launch(
 							PickVisualMediaRequest(
 								ActivityResultContracts.PickVisualMedia.ImageOnly,
 							),
@@ -414,7 +446,9 @@ private fun SnapButton(
 	onExpandChange: (Boolean) -> Unit,
 	onTakePhoto: () -> Unit,
 	onChoosePhoto: () -> Unit,
+	onBillSides: () -> Unit,
 	onCompareSizes: () -> Unit,
+	onCompareEngines: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
 	val colors = YaadTheme.colors
@@ -488,6 +522,19 @@ private fun SnapButton(
 			DropdownMenuItem(
 				text = {
 					Text(
+						"Front + back of a bill",
+						style = MaterialTheme.typography.bodyMedium,
+						color = colors.brand,
+					)
+				},
+				leadingIcon = {
+					Icon(Icons.Default.Flip, contentDescription = null, tint = colors.teal)
+				},
+				onClick = onBillSides,
+			)
+			DropdownMenuItem(
+				text = {
+					Text(
 						"Compare sizes",
 						style = MaterialTheme.typography.bodyMedium,
 						color = colors.brand,
@@ -497,6 +544,19 @@ private fun SnapButton(
 					Icon(Icons.Default.Straighten, contentDescription = null, tint = colors.teal)
 				},
 				onClick = onCompareSizes,
+			)
+			DropdownMenuItem(
+				text = {
+					Text(
+						"ML Kit vs Gemini",
+						style = MaterialTheme.typography.bodyMedium,
+						color = colors.brand,
+					)
+				},
+				leadingIcon = {
+					Icon(Icons.Default.Compare, contentDescription = null, tint = colors.teal)
+				},
+				onClick = onCompareEngines,
 			)
 		}
 	}
