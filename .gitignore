@@ -1,0 +1,61 @@
+# Built application files
+*.apk
+*.aar
+*.ap_
+*.aab
+
+# Files for the ART/Dalvik VM
+*.dex
+
+# Java class files
+*.class
+
+# Generated files
+bin/
+gen/
+out/
+release/
+
+# Gradle
+.gradle/
+build/
+**/build/
+
+# Local configuration (SDK path, etc.)
+local.properties
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+*.ipr
+*.iws
+
+# Kotlin
+.kotlin/
+
+# NDK
+obj/
+.externalNativeBuild/
+.cxx/
+
+# Captures / profiling
+captures/
+*.hprof
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Signing
+*.jks
+*.keystore
+!debug.keystore
+
+# Google Services (keep committed; listed here only as a reminder not to add secrets elsewhere)
+# google-services.json is required for Firebase builds and is safe to commit for this client app.
+
+# Misc
+*.log
+*.swp
+*~
+.navigation/
