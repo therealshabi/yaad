@@ -385,15 +385,15 @@ private fun NoteRow(
 				}
 			}
 		Spacer(Modifier.width(8.dp))
-		KindMark(kind = note.kind)
+		TagMark(tag = note.tag.ifBlank { note.kind })
 	}
 }
 
 @Composable
-private fun KindMark(kind: String) {
+private fun TagMark(tag: String) {
 	val colors = YaadTheme.colors
 	Text(
-		text = kind.replaceFirstChar { it.titlecase() },
+		text = tag.replaceFirstChar { it.titlecase() },
 		style = MaterialTheme.typography.labelSmall,
 		color = colors.teal,
 		modifier = Modifier

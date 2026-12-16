@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -64,11 +65,16 @@ fun ReviewScreen(
 	unsure: List<String>,
 	similar: List<Pair<Note, Float>> = emptyList(),
 	similarLoading: Boolean = false,
+	tagging: Boolean = false,
 	modelMissing: Boolean = false,
+	duplicateOffer: Pair<Note, Float>? = null,
 	onNoteChange: ((Note) -> Note) -> Unit,
 	onSave: () -> Unit,
 	onDiscard: () -> Unit,
 	onSimilarClick: (Note) -> Unit = {},
+	onOpenDuplicate: () -> Unit = {},
+	onSaveAnyway: () -> Unit = {},
+	onDismissDuplicate: () -> Unit = {},
 ) {
 	val colors = YaadTheme.colors
 	var zoomOpen by remember { mutableStateOf(false) }
@@ -109,6 +115,24 @@ fun ReviewScreen(
 					style = MaterialTheme.typography.bodyMedium,
 					color = colors.muted,
 				)
+
+				Spacer(Modifier.height(12.dp))
+				when {
+					tagging -> Text(
+						text = "Tagging…",
+						style = MaterialTheme.typography.labelLarge,
+						color = colors.muted,
+					)
+
+					note.tag.isNotBlank() -> Text(
+						text = "Tag · ${note.tag.replaceFirstChar { it.titlecase() }}",
+						style = MaterialTheme.typography.labelLarge,
+						color = colors.teal,
+						modifier = Modifier
+							.background(colors.mint.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
+							.padding(horizontal = 10.dp, vertical = 6.dp),
+					)
+				}
 
 				Spacer(Modifier.height(20.dp))
 
@@ -332,6 +356,35 @@ fun ReviewScreen(
 				)
 			}
 		}
+	}
+
+	if (duplicateOffer != null) {
+		val (existing, score) = duplicateOffer
+		AlertDialog(
+			onDismissRequest = onDismissDuplicate,
+			title = { Text("You may already have this") },
+			text = {
+				Text(
+					"Closest match: “${existing.title}” (%.2f). Open it instead of saving a new note?"
+						.format(score),
+				)
+			},
+			confirmButton = {
+				TextButton(onClick = onOpenDuplicate) {
+					Text("Open it", color = colors.teal)
+				}
+			},
+			dismissButton = {
+				Row {
+					TextButton(onClick = onDismissDuplicate) {
+						Text("Cancel", color = colors.muted)
+					}
+					TextButton(onClick = onSaveAnyway) {
+						Text("Save anyway", color = colors.brand)
+					}
+				}
+			},
+		)
 	}
 
 	if (datePickerOpen) {
