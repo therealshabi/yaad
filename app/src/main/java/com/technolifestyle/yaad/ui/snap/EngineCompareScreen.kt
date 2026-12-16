@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.technolifestyle.yaad.EngineCompareResult
 import com.technolifestyle.yaad.EngineSide
-import com.technolifestyle.yaad.ui.theme.YaadAtmosphere
 import com.technolifestyle.yaad.ui.theme.YaadTheme
 
 @Composable
@@ -33,50 +32,48 @@ fun EngineCompareScreen(
 ) {
 	val colors = YaadTheme.colors
 
-	YaadAtmosphere {
-		Column(
+	Column(
+		modifier = Modifier
+			.fillMaxSize()
+			.statusBarsPadding()
+			.navigationBarsPadding()
+			.verticalScroll(rememberScrollState())
+			.padding(20.dp),
+	) {
+		Text(
+			text = "ML Kit vs Gemini",
+			style = MaterialTheme.typography.headlineLarge,
+			color = colors.brand,
+		)
+		Spacer(Modifier.height(4.dp))
+		Text(
+			text = "Same photos. Speed, accuracy, and what each one understands.",
+			style = MaterialTheme.typography.bodyMedium,
+			color = colors.muted,
+		)
+
+		Spacer(Modifier.height(20.dp))
+
+		Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+			results.forEach { result ->
+				PhotoCompareCard(result)
+			}
+		}
+
+		Spacer(Modifier.height(28.dp))
+
+		Button(
+			onClick = onDone,
 			modifier = Modifier
-				.fillMaxSize()
-				.statusBarsPadding()
-				.navigationBarsPadding()
-				.verticalScroll(rememberScrollState())
-				.padding(20.dp),
+				.fillMaxWidth()
+				.height(52.dp),
+			shape = RoundedCornerShape(16.dp),
+			colors = ButtonDefaults.buttonColors(
+				containerColor = colors.teal,
+				contentColor = colors.onTeal,
+			),
 		) {
-			Text(
-				text = "ML Kit vs Gemini",
-				style = MaterialTheme.typography.headlineLarge,
-				color = colors.brand,
-			)
-			Spacer(Modifier.height(4.dp))
-			Text(
-				text = "Same photos. Speed, accuracy, and what each one understands.",
-				style = MaterialTheme.typography.bodyMedium,
-				color = colors.muted,
-			)
-
-			Spacer(Modifier.height(20.dp))
-
-			Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-				results.forEach { result ->
-					PhotoCompareCard(result)
-				}
-			}
-
-			Spacer(Modifier.height(28.dp))
-
-			Button(
-				onClick = onDone,
-				modifier = Modifier
-					.fillMaxWidth()
-					.height(52.dp),
-				shape = RoundedCornerShape(16.dp),
-				colors = ButtonDefaults.buttonColors(
-					containerColor = colors.teal,
-					contentColor = colors.onTeal,
-				),
-			) {
-				Text("Done", style = MaterialTheme.typography.labelLarge)
-			}
+			Text("Done", style = MaterialTheme.typography.labelLarge)
 		}
 	}
 }

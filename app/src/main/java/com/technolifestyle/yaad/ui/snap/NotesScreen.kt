@@ -4,18 +4,12 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,8 +42,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,13 +60,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.technolifestyle.yaad.database.Note
-import com.technolifestyle.yaad.ui.theme.YaadAtmosphere
 import com.technolifestyle.yaad.ui.theme.YaadTheme
 import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import kotlinx.coroutines.delay
 
 @Composable
 fun NotesScreen(
@@ -83,17 +75,13 @@ fun NotesScreen(
 	onCompareSizes: (Uri) -> Unit,
 	onCompareEngines: (List<Uri>) -> Unit,
 	onNoteClick: (Note) -> Unit,
+	onBack: () -> Unit,
 ) {
 	val colors = YaadTheme.colors
 	val context = LocalContext.current
 	var snapMenuOpen by remember { mutableStateOf(false) }
 	var captureUri by remember { mutableStateOf<Uri?>(null) }
-	var brandVisible by remember { mutableStateOf(false) }
 	val busy = busyMessage != null
-
-	LaunchedEffect(Unit) {
-		brandVisible = true
-	}
 
 	val pickPhoto = rememberLauncherForActivityResult(
 		ActivityResultContracts.PickVisualMedia(),
@@ -136,116 +124,117 @@ fun NotesScreen(
 		takePhoto.launch(uri)
 	}
 
-	YaadAtmosphere {
-		Column(
+	Column(
+		modifier = Modifier
+			.fillMaxSize()
+			.statusBarsPadding()
+			.navigationBarsPadding(),
+	) {
+		Row(
 			modifier = Modifier
-				.fillMaxSize()
-				.statusBarsPadding()
-				.navigationBarsPadding(),
+				.fillMaxWidth()
+				.padding(horizontal = 24.dp, vertical = 20.dp),
+			horizontalArrangement = Arrangement.SpaceBetween,
+			verticalAlignment = Alignment.Top,
 		) {
-			AnimatedVisibility(
-				visible = brandVisible,
-				enter = fadeIn(tween(700)) + slideInVertically(
-					animationSpec = tween(700, easing = FastOutSlowInEasing),
-					initialOffsetY = { it / 8 },
-				),
-			) {
-				Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
+			Column(modifier = Modifier.weight(1f)) {
+				Text(
+					text = "Snap",
+					style = MaterialTheme.typography.displayMedium,
+					color = colors.brand,
+				)
+				if (notes.isNotEmpty() && !busy) {
+					Spacer(Modifier.height(4.dp))
 					Text(
-						text = "Yaad",
-						style = MaterialTheme.typography.displayMedium,
-						color = colors.brand,
+						text = "${notes.size} captured",
+						style = MaterialTheme.typography.labelMedium,
+						color = colors.muted,
 					)
-					if (notes.isNotEmpty() && !busy) {
-						Spacer(Modifier.height(4.dp))
-						Text(
-							text = "${notes.size} captured",
-							style = MaterialTheme.typography.labelMedium,
-							color = colors.muted,
-						)
-					}
 				}
 			}
+			TextButton(onClick = onBack) {
+				Text("Home", color = colors.teal)
+			}
+		}
 
-			Box(
-				modifier = Modifier
-					.weight(1f)
-					.fillMaxWidth(),
-			) {
-				when {
-					busyMessage != null ->
-						ReadingState(
-							message = busyMessage,
-							modifier = Modifier.align(Alignment.Center),
-						)
+		Box(
+			modifier = Modifier
+				.weight(1f)
+				.fillMaxWidth(),
+		) {
+			when {
+				busyMessage != null ->
+					ReadingState(
+						message = busyMessage,
+						modifier = Modifier.align(Alignment.Center),
+					)
 
-					notes.isEmpty() -> EmptyState(modifier = Modifier.align(Alignment.Center))
+				notes.isEmpty() -> EmptyState(modifier = Modifier.align(Alignment.Center))
 
-					else -> {
-						LazyColumn(
-							contentPadding = PaddingValues(
-								start = 20.dp,
-								end = 20.dp,
-								bottom = 108.dp,
-								top = 4.dp,
-							),
-							verticalArrangement = Arrangement.spacedBy(10.dp),
-						) {
-							itemsIndexed(notes, key = { _, note -> note.id }) { index, note ->
-								NoteRow(
-									note = note,
-									index = index,
-									onClick = { onNoteClick(note) },
-								)
-							}
+				else -> {
+					LazyColumn(
+						contentPadding = PaddingValues(
+							start = 20.dp,
+							end = 20.dp,
+							bottom = 108.dp,
+							top = 4.dp,
+						),
+						verticalArrangement = Arrangement.spacedBy(10.dp),
+					) {
+						itemsIndexed(notes, key = { _, note -> note.id }) { index, note ->
+							NoteRow(
+								note = note,
+								index = index,
+								onClick = { onNoteClick(note) },
+							)
 						}
 					}
 				}
-
-				SnapButton(
-					expanded = snapMenuOpen,
-					onExpandChange = { snapMenuOpen = it },
-					onTakePhoto = {
-						snapMenuOpen = false
-						launchCamera()
-					},
-					onChoosePhoto = {
-						snapMenuOpen = false
-						pickPhoto.launch(
-							PickVisualMediaRequest(
-								ActivityResultContracts.PickVisualMedia.ImageOnly,
-							),
-						)
-					},
-					onBillSides = {
-						snapMenuOpen = false
-						pickBillSides.launch(
-							PickVisualMediaRequest(
-								ActivityResultContracts.PickVisualMedia.ImageOnly,
-							),
-						)
-					},
-					onCompareSizes = {
-						snapMenuOpen = false
-						comparePhoto.launch(
-							PickVisualMediaRequest(
-								ActivityResultContracts.PickVisualMedia.ImageOnly,
-							),
-						)
-					},
-					onCompareEngines = {
-						snapMenuOpen = false
-						compareEngines.launch(
-							PickVisualMediaRequest(
-								ActivityResultContracts.PickVisualMedia.ImageOnly,
-							),
-						)
-					},
-					modifier = Modifier
-						.align(Alignment.BottomEnd)
-						.padding(24.dp),
-				)
 			}
+
+			SnapButton(
+				expanded = snapMenuOpen,
+				onExpandChange = { snapMenuOpen = it },
+				onTakePhoto = {
+					snapMenuOpen = false
+					launchCamera()
+				},
+				onChoosePhoto = {
+					snapMenuOpen = false
+					pickPhoto.launch(
+						PickVisualMediaRequest(
+							ActivityResultContracts.PickVisualMedia.ImageOnly,
+						),
+					)
+				},
+				onBillSides = {
+					snapMenuOpen = false
+					pickBillSides.launch(
+						PickVisualMediaRequest(
+							ActivityResultContracts.PickVisualMedia.ImageOnly,
+						),
+					)
+				},
+				onCompareSizes = {
+					snapMenuOpen = false
+					comparePhoto.launch(
+						PickVisualMediaRequest(
+							ActivityResultContracts.PickVisualMedia.ImageOnly,
+						),
+					)
+				},
+				onCompareEngines = {
+					snapMenuOpen = false
+					compareEngines.launch(
+						PickVisualMediaRequest(
+							ActivityResultContracts.PickVisualMedia.ImageOnly,
+						),
+					)
+				},
+				modifier = Modifier
+					.align(Alignment.BottomEnd)
+					.padding(24.dp),
+			)
 		}
 	}
 }
@@ -253,41 +242,29 @@ fun NotesScreen(
 @Composable
 private fun EmptyState(modifier: Modifier = Modifier) {
 	val colors = YaadTheme.colors
-	var visible by remember { mutableStateOf(false) }
-	LaunchedEffect(Unit) {
-		delay(120)
-		visible = true
-	}
-
-	AnimatedVisibility(
-		visible = visible,
-		enter = fadeIn(tween(600)) + scaleIn(
-			initialScale = 0.96f,
-			animationSpec = spring(dampingRatio = 0.85f, stiffness = 180f),
-		),
+	Column(
 		modifier = modifier.padding(horizontal = 32.dp),
+		horizontalAlignment = Alignment.CenterHorizontally,
 	) {
-		Column(horizontalAlignment = Alignment.CenterHorizontally) {
+		Box(
+			modifier = Modifier
+				.size(72.dp)
+				.border(1.dp, colors.edge, CircleShape)
+				.background(colors.panel, CircleShape),
+			contentAlignment = Alignment.Center,
+		) {
 			Box(
 				modifier = Modifier
-					.size(72.dp)
-					.border(1.dp, colors.edge, CircleShape)
-					.background(colors.panel, CircleShape),
-				contentAlignment = Alignment.Center,
-			) {
-				Box(
-					modifier = Modifier
-						.size(18.dp)
-						.background(colors.mint, CircleShape),
-				)
-			}
-			Spacer(Modifier.height(28.dp))
-			Text(
-				text = "Snap a bill, an invite or a whiteboard.",
-				style = MaterialTheme.typography.bodyLarge,
-				color = colors.muted,
+					.size(18.dp)
+					.background(colors.mint, CircleShape),
 			)
 		}
+		Spacer(Modifier.height(28.dp))
+		Text(
+			text = "Snap a bill, an invite or a whiteboard.",
+			style = MaterialTheme.typography.bodyLarge,
+			color = colors.muted,
+		)
 	}
 }
 
@@ -359,27 +336,13 @@ private fun NoteRow(
 	onClick: () -> Unit,
 ) {
 	val colors = YaadTheme.colors
-	var visible by remember { mutableStateOf(false) }
-	LaunchedEffect(note.id) {
-		delay(40L * index.coerceAtMost(8))
-		visible = true
-	}
-
-	AnimatedVisibility(
-		visible = visible,
-		enter = fadeIn(tween(420)) + slideInVertically(
-			animationSpec = tween(420, easing = FastOutSlowInEasing),
-			initialOffsetY = { it / 5 },
-		),
-		exit = fadeOut(),
+	Row(
+		modifier = Modifier
+			.fillMaxWidth()
+			.clickable(onClick = onClick)
+			.padding(vertical = 10.dp),
+		verticalAlignment = Alignment.CenterVertically,
 	) {
-		Row(
-			modifier = Modifier
-				.fillMaxWidth()
-				.clickable(onClick = onClick)
-				.padding(vertical = 10.dp),
-			verticalAlignment = Alignment.CenterVertically,
-		) {
 			Box(
 				modifier = Modifier
 					.width(3.dp)
@@ -421,9 +384,8 @@ private fun NoteRow(
 					)
 				}
 			}
-			Spacer(Modifier.width(8.dp))
-			KindMark(kind = note.kind)
-		}
+		Spacer(Modifier.width(8.dp))
+		KindMark(kind = note.kind)
 	}
 }
 

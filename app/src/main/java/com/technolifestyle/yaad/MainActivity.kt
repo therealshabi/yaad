@@ -4,11 +4,14 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -16,8 +19,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.technolifestyle.yaad.ui.HomeScreen
+import com.technolifestyle.yaad.ui.meaning.MeaningLabScreen
 import com.technolifestyle.yaad.ui.snap.EngineCompareScreen
 import com.technolifestyle.yaad.ui.snap.ErrorScreen
 import com.technolifestyle.yaad.ui.snap.NotesScreen
@@ -26,8 +32,37 @@ import com.technolifestyle.yaad.ui.snap.SizeReportScreen
 import com.technolifestyle.yaad.ui.snap.SnapViewModel
 import com.technolifestyle.yaad.ui.snap.UiState
 import com.technolifestyle.yaad.ui.snap.UnreadableScreen
+import com.technolifestyle.yaad.ui.theme.YaadAtmosphere
 import com.technolifestyle.yaad.ui.theme.YaadTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+
+private fun navDepth(state: UiState): Int = when (state) {
+	is UiState.Home -> 0
+	is UiState.Snap,
+	is UiState.Reading,
+	is UiState.Comparing,
+	is UiState.ComparingEngines,
+	is UiState.MeaningLab,
+	-> 1
+
+	else -> 2
+}
+
+private fun navKey(state: UiState): String = when (state) {
+	is UiState.Home -> "home"
+	is UiState.Snap,
+	is UiState.Reading,
+	is UiState.Comparing,
+	is UiState.ComparingEngines,
+	-> "snap"
+
+	is UiState.MeaningLab -> "meaning-lab"
+	is UiState.Review -> "review"
+	is UiState.SizeReport -> "size-report"
+	is UiState.EngineReport -> "engine-report"
+	UiState.Unreadable -> "unreadable"
+	is UiState.Error -> "error"
+}
 
 class MainActivity : ComponentActivity() {
 	private val sharedImageUris = MutableStateFlow<List<Uri>>(emptyList())
@@ -43,6 +78,10 @@ class MainActivity : ComponentActivity() {
 				val notes by viewModel.notes.collectAsStateWithLifecycle()
 				val shareUris by sharedImageUris.collectAsStateWithLifecycle()
 
+				BackHandler(enabled = uiState !is UiState.Home) {
+					viewModel.onBack()
+				}
+
 				LaunchedEffect(shareUris) {
 					if (shareUris.isEmpty()) return@LaunchedEffect
 					val uris = shareUris
@@ -53,39 +92,40 @@ class MainActivity : ComponentActivity() {
 					}
 				}
 
-				AnimatedContent(
-					targetState = uiState,
-					modifier = Modifier.fillMaxSize(),
-					transitionSpec = {
-						val forward = targetState !is UiState.Idle &&
-							targetState !is UiState.Reading &&
-							targetState !is UiState.Comparing &&
-							targetState !is UiState.ComparingEngines
-						if (forward) {
-							(slideInHorizontally { it / 6 } + fadeIn()) togetherWith
-								(slideOutHorizontally { -it / 8 } + fadeOut())
-						} else {
-							(slideInHorizontally { -it / 6 } + fadeIn()) togetherWith
-								(slideOutHorizontally { it / 8 } + fadeOut())
-						}
-					},
-					contentKey = { state ->
-						when (state) {
-							is UiState.Idle -> "idle"
-							is UiState.Reading -> "reading"
-							is UiState.Comparing -> "comparing"
-							is UiState.ComparingEngines -> "comparing-engines"
-							is UiState.Review -> "review"
-							is UiState.SizeReport -> "size-report"
-							is UiState.EngineReport -> "engine-report"
-							UiState.Unreadable -> "unreadable"
-							is UiState.Error -> "error"
-						}
-					},
-					label = "screen",
-				) { state ->
+				YaadAtmosphere {
+					AnimatedContent(
+						targetState = uiState,
+						modifier = Modifier.fillMaxSize(),
+						transitionSpec = {
+							val from = navDepth(initialState)
+							val to = navDepth(targetState)
+							val slide = tween<IntOffset>(durationMillis = 280, easing = FastOutSlowInEasing)
+							val transform = when {
+								to > from ->
+									slideInHorizontally(slide) { full -> full } togetherWith
+										slideOutHorizontally(slide) { full -> -full / 4 }
+
+								to < from ->
+									slideInHorizontally(slide) { full -> -full / 4 } togetherWith
+										slideOutHorizontally(slide) { full -> full }
+
+								else ->
+									slideInHorizontally(slide) { full -> full / 5 } togetherWith
+										slideOutHorizontally(slide) { full -> -full / 5 }
+							}
+							transform.using(SizeTransform(clip = true) { _, _ -> snap() })
+						},
+						contentKey = ::navKey,
+						label = "screen",
+					) { state ->
 					when (state) {
-						is UiState.Idle,
+						is UiState.Home ->
+							HomeScreen(
+								onOpenSnap = viewModel::openSnap,
+								onOpenMeaningLab = viewModel::openMeaningLab,
+							)
+
+						is UiState.Snap,
 						is UiState.Reading,
 						is UiState.Comparing,
 						is UiState.ComparingEngines,
@@ -103,15 +143,23 @@ class MainActivity : ComponentActivity() {
 								onCompareSizes = viewModel::onCompareSizes,
 								onCompareEngines = viewModel::onCompareEngines,
 								onNoteClick = viewModel::openNote,
+								onBack = viewModel::goHome,
 							)
+
+						is UiState.MeaningLab ->
+							MeaningLabScreen(onBack = viewModel::goHome)
 
 						is UiState.Review ->
 							ReviewScreen(
 								note = state.note,
 								unsure = state.unsure,
+								similar = state.similar,
+								similarLoading = state.similarLoading,
+								modelMissing = state.modelMissing,
 								onNoteChange = viewModel::updateReview,
 								onSave = viewModel::save,
 								onDiscard = viewModel::discard,
+								onSimilarClick = viewModel::openNote,
 							)
 
 						is UiState.SizeReport ->
@@ -134,6 +182,7 @@ class MainActivity : ComponentActivity() {
 								reason = state.reason,
 								onDismiss = viewModel::dismissError,
 							)
+					}
 					}
 				}
 			}

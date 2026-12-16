@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import com.technolifestyle.yaad.PhotoResult
 import com.technolifestyle.yaad.SizeResult
 import com.technolifestyle.yaad.parseNote
-import com.technolifestyle.yaad.ui.theme.YaadAtmosphere
 import com.technolifestyle.yaad.ui.theme.YaadTheme
 
 @Composable
@@ -37,59 +36,57 @@ fun SizeReportScreen(
 		.sortedBy { it.maxSide }
 		.firstOrNull { parseNote(it.json, null) is PhotoResult.Read }
 
-	YaadAtmosphere {
-		Column(
+	Column(
+		modifier = Modifier
+			.fillMaxSize()
+			.statusBarsPadding()
+			.navigationBarsPadding()
+			.verticalScroll(rememberScrollState())
+			.padding(20.dp),
+	) {
+		Text(
+			text = "Size compare",
+			style = MaterialTheme.typography.headlineLarge,
+			color = colors.brand,
+		)
+		Spacer(Modifier.height(4.dp))
+		Text(
+			text = "Handwritten: pick the smallest size that still reads correctly.",
+			style = MaterialTheme.typography.bodyMedium,
+			color = colors.muted,
+		)
+
+		Spacer(Modifier.height(20.dp))
+
+		if (smallestOk != null) {
+			Text(
+				text = "Smallest that parses: ${smallestOk.maxSide}px",
+				style = MaterialTheme.typography.titleMedium,
+				color = colors.mint,
+			)
+			Spacer(Modifier.height(16.dp))
+		}
+
+		Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+			results.forEach { result ->
+				SizeResultCard(result)
+			}
+		}
+
+		Spacer(Modifier.height(28.dp))
+
+		Button(
+			onClick = onDone,
 			modifier = Modifier
-				.fillMaxSize()
-				.statusBarsPadding()
-				.navigationBarsPadding()
-				.verticalScroll(rememberScrollState())
-				.padding(20.dp),
+				.fillMaxWidth()
+				.height(52.dp),
+			shape = RoundedCornerShape(16.dp),
+			colors = ButtonDefaults.buttonColors(
+				containerColor = colors.teal,
+				contentColor = colors.onTeal,
+			),
 		) {
-			Text(
-				text = "Size compare",
-				style = MaterialTheme.typography.headlineLarge,
-				color = colors.brand,
-			)
-			Spacer(Modifier.height(4.dp))
-			Text(
-				text = "Handwritten: pick the smallest size that still reads correctly.",
-				style = MaterialTheme.typography.bodyMedium,
-				color = colors.muted,
-			)
-
-			Spacer(Modifier.height(20.dp))
-
-			if (smallestOk != null) {
-				Text(
-					text = "Smallest that parses: ${smallestOk.maxSide}px",
-					style = MaterialTheme.typography.titleMedium,
-					color = colors.mint,
-				)
-				Spacer(Modifier.height(16.dp))
-			}
-
-			Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-				results.forEach { result ->
-					SizeResultCard(result)
-				}
-			}
-
-			Spacer(Modifier.height(28.dp))
-
-			Button(
-				onClick = onDone,
-				modifier = Modifier
-					.fillMaxWidth()
-					.height(52.dp),
-				shape = RoundedCornerShape(16.dp),
-				colors = ButtonDefaults.buttonColors(
-					containerColor = colors.teal,
-					contentColor = colors.onTeal,
-				),
-			) {
-				Text("Done", style = MaterialTheme.typography.labelLarge)
-			}
+			Text("Done", style = MaterialTheme.typography.labelLarge)
 		}
 	}
 }

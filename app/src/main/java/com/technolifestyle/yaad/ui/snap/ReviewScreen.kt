@@ -1,10 +1,5 @@
 package com.technolifestyle.yaad.ui.snap
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,34 +48,31 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.technolifestyle.yaad.database.Note
+import com.technolifestyle.yaad.ui.meaning.MissingModelCard
 import com.technolifestyle.yaad.ui.theme.NightVoid
-import com.technolifestyle.yaad.ui.theme.YaadAtmosphere
 import com.technolifestyle.yaad.ui.theme.YaadTheme
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReviewScreen(
 	note: Note,
 	unsure: List<String>,
+	similar: List<Pair<Note, Float>> = emptyList(),
+	similarLoading: Boolean = false,
+	modelMissing: Boolean = false,
 	onNoteChange: ((Note) -> Note) -> Unit,
 	onSave: () -> Unit,
 	onDiscard: () -> Unit,
+	onSimilarClick: (Note) -> Unit = {},
 ) {
 	val colors = YaadTheme.colors
 	var zoomOpen by remember { mutableStateOf(false) }
 	var datePickerOpen by remember { mutableStateOf(false) }
-	var revealed by remember { mutableStateOf(false) }
-
-	LaunchedEffect(Unit) {
-		delay(40)
-		revealed = true
-	}
 
 	val fieldColors = OutlinedTextFieldDefaults.colors(
 		focusedBorderColor = colors.teal,
@@ -95,227 +86,226 @@ fun ReviewScreen(
 		unfocusedContainerColor = colors.frost.copy(alpha = 0.7f),
 	)
 
-	YaadAtmosphere {
+	Column(
+		modifier = Modifier
+			.fillMaxSize()
+			.statusBarsPadding()
+			.navigationBarsPadding(),
+	) {
 		Column(
 			modifier = Modifier
 				.fillMaxSize()
-				.statusBarsPadding()
-				.navigationBarsPadding(),
+				.verticalScroll(rememberScrollState())
+				.padding(horizontal = 20.dp, vertical = 16.dp),
 		) {
-			AnimatedVisibility(
-				visible = revealed,
-				enter = fadeIn(tween(500)) + slideInVertically(
-					tween(500, easing = FastOutSlowInEasing),
-					initialOffsetY = { it / 10 },
-				),
-			) {
-				Column(
+				Text(
+					text = "Review",
+					style = MaterialTheme.typography.headlineLarge,
+					color = colors.brand,
+				)
+				Spacer(Modifier.height(4.dp))
+				Text(
+					text = "Confirm what Gemini read",
+					style = MaterialTheme.typography.bodyMedium,
+					color = colors.muted,
+				)
+
+				Spacer(Modifier.height(20.dp))
+
+				Box(
 					modifier = Modifier
-						.fillMaxSize()
-						.verticalScroll(rememberScrollState())
-						.padding(horizontal = 20.dp, vertical = 16.dp),
+						.fillMaxWidth()
+						.height(240.dp)
+						.clip(RoundedCornerShape(22.dp))
+						.border(1.dp, colors.edge, RoundedCornerShape(22.dp))
+						.clickable { zoomOpen = true },
 				) {
-					Text(
-						text = "Review",
-						style = MaterialTheme.typography.headlineLarge,
-						color = colors.brand,
+					AsyncImage(
+						model = note.photoPath,
+						contentDescription = "Photo — tap to zoom",
+						contentScale = ContentScale.Crop,
+						modifier = Modifier.fillMaxSize(),
 					)
-					Spacer(Modifier.height(4.dp))
-					Text(
-						text = "Confirm what Gemini read",
-						style = MaterialTheme.typography.bodyMedium,
-						color = colors.muted,
-					)
-
-					Spacer(Modifier.height(20.dp))
-
 					Box(
 						modifier = Modifier
-							.fillMaxWidth()
-							.height(240.dp)
-							.clip(RoundedCornerShape(22.dp))
-							.border(1.dp, colors.edge, RoundedCornerShape(22.dp))
-							.clickable { zoomOpen = true },
+							.align(Alignment.BottomStart)
+							.padding(14.dp)
+							.background(NightVoid.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+							.padding(horizontal = 10.dp, vertical = 5.dp),
 					) {
-						AsyncImage(
-							model = note.photoPath,
-							contentDescription = "Photo — tap to zoom",
-							contentScale = ContentScale.Crop,
-							modifier = Modifier.fillMaxSize(),
-						)
-						Box(
-							modifier = Modifier
-								.align(Alignment.BottomStart)
-								.padding(14.dp)
-								.background(NightVoid.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-								.padding(horizontal = 10.dp, vertical = 5.dp),
-						) {
-							Text(
-								text = "Tap to zoom",
-								style = MaterialTheme.typography.labelSmall,
-								color = Color.White,
-							)
-						}
-					}
-
-					Spacer(Modifier.height(18.dp))
-
-					if (unsure.isNotEmpty()) {
-						Column(
-							modifier = Modifier
-								.fillMaxWidth()
-								.background(colors.cautionWash, RoundedCornerShape(16.dp))
-								.border(
-									1.dp,
-									colors.caution.copy(alpha = 0.45f),
-									RoundedCornerShape(16.dp),
-								)
-								.padding(14.dp),
-						) {
-							Text(
-								text = "Please check:",
-								style = MaterialTheme.typography.titleSmall,
-								color = colors.brand,
-							)
-							Spacer(Modifier.height(6.dp))
-							Text(
-								text = unsure.joinToString(" · "),
-								style = MaterialTheme.typography.bodyMedium,
-								color = colors.brand.copy(alpha = 0.85f),
-							)
-						}
-						Spacer(Modifier.height(16.dp))
-					}
-
-					OutlinedTextField(
-						value = note.title,
-						onValueChange = { value -> onNoteChange { it.copy(title = value) } },
-						label = { Text("Title") },
-						modifier = Modifier.fillMaxWidth(),
-						singleLine = true,
-						shape = RoundedCornerShape(14.dp),
-						colors = fieldColors,
-					)
-
-					Spacer(Modifier.height(12.dp))
-
-					val dateLabel = note.date?.let { raw ->
-						runCatching {
-							LocalDate.parse(raw)
-								.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
-						}.getOrDefault(raw)
-					}.orEmpty()
-
-					Box(
-						modifier = Modifier
-							.fillMaxWidth()
-							.clickable(
-								interactionSource = remember { MutableInteractionSource() },
-								indication = null,
-							) { datePickerOpen = true },
-					) {
-						OutlinedTextField(
-							value = dateLabel,
-							onValueChange = {},
-							enabled = false,
-							label = { Text("Date") },
-							modifier = Modifier.fillMaxWidth(),
-							shape = RoundedCornerShape(14.dp),
-							colors = OutlinedTextFieldDefaults.colors(
-								disabledTextColor = colors.brand,
-								disabledBorderColor = colors.edge,
-								disabledLabelColor = colors.muted,
-								disabledContainerColor = colors.frost.copy(alpha = 0.7f),
-							),
+						Text(
+							text = "Tap to zoom",
+							style = MaterialTheme.typography.labelSmall,
+							color = Color.White,
 						)
 					}
-
-					Spacer(Modifier.height(12.dp))
-
-					OutlinedTextField(
-						value = note.amount?.toString().orEmpty(),
-						onValueChange = { value ->
-							onNoteChange { it.copy(amount = value.toDoubleOrNull()) }
-						},
-						label = { Text("Amount") },
-						modifier = Modifier.fillMaxWidth(),
-						singleLine = true,
-						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-						shape = RoundedCornerShape(14.dp),
-						colors = fieldColors,
-					)
-
-					Spacer(Modifier.height(12.dp))
-
-					OutlinedTextField(
-						value = note.todos,
-						onValueChange = { value -> onNoteChange { it.copy(todos = value) } },
-						label = { Text("To-dos") },
-						modifier = Modifier
-							.fillMaxWidth()
-							.height(120.dp),
-						minLines = 3,
-						shape = RoundedCornerShape(14.dp),
-						colors = fieldColors,
-					)
-
-					Spacer(Modifier.height(12.dp))
-
-					OutlinedTextField(
-						value = note.text,
-						onValueChange = { value -> onNoteChange { it.copy(text = value) } },
-						label = { Text("Text") },
-						modifier = Modifier
-							.fillMaxWidth()
-							.height(160.dp),
-						minLines = 4,
-						shape = RoundedCornerShape(14.dp),
-						colors = fieldColors,
-					)
-
-					Spacer(Modifier.height(10.dp))
-
-					Text(
-						text = "Photos are sent to Gemini to be read.",
-						style = MaterialTheme.typography.bodySmall,
-						color = colors.muted,
-					)
-
-					Spacer(Modifier.height(28.dp))
-
-					Row(
-						modifier = Modifier.fillMaxWidth(),
-						horizontalArrangement = Arrangement.spacedBy(12.dp),
-					) {
-						OutlinedButton(
-							onClick = onDiscard,
-							modifier = Modifier
-								.weight(1f)
-								.height(52.dp),
-							shape = RoundedCornerShape(16.dp),
-							border = BorderStroke(1.dp, colors.edge),
-							colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.brand),
-						) {
-							Text("Discard", style = MaterialTheme.typography.labelLarge)
-						}
-						Button(
-							onClick = onSave,
-							modifier = Modifier
-								.weight(1f)
-								.height(52.dp),
-							shape = RoundedCornerShape(16.dp),
-							colors = ButtonDefaults.buttonColors(
-								containerColor = colors.teal,
-								contentColor = colors.onTeal,
-							),
-						) {
-							Text("Save", style = MaterialTheme.typography.labelLarge)
-						}
-					}
-
-					Spacer(Modifier.height(12.dp))
 				}
-			}
+
+				Spacer(Modifier.height(18.dp))
+
+				if (unsure.isNotEmpty()) {
+					Column(
+						modifier = Modifier
+							.fillMaxWidth()
+							.background(colors.cautionWash, RoundedCornerShape(16.dp))
+							.border(
+								1.dp,
+								colors.caution.copy(alpha = 0.45f),
+								RoundedCornerShape(16.dp),
+							)
+							.padding(14.dp),
+					) {
+						Text(
+							text = "Please check:",
+							style = MaterialTheme.typography.titleSmall,
+							color = colors.brand,
+						)
+						Spacer(Modifier.height(6.dp))
+						Text(
+							text = unsure.joinToString(" · "),
+							style = MaterialTheme.typography.bodyMedium,
+							color = colors.brand.copy(alpha = 0.85f),
+						)
+					}
+					Spacer(Modifier.height(16.dp))
+				}
+
+				OutlinedTextField(
+					value = note.title,
+					onValueChange = { value -> onNoteChange { it.copy(title = value) } },
+					label = { Text("Title") },
+					modifier = Modifier.fillMaxWidth(),
+					singleLine = true,
+					shape = RoundedCornerShape(14.dp),
+					colors = fieldColors,
+				)
+
+				Spacer(Modifier.height(12.dp))
+
+				val dateLabel = note.date?.let { raw ->
+					runCatching {
+						LocalDate.parse(raw)
+							.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+					}.getOrDefault(raw)
+				}.orEmpty()
+
+				Box(
+					modifier = Modifier
+						.fillMaxWidth()
+						.clickable(
+							interactionSource = remember { MutableInteractionSource() },
+							indication = null,
+						) { datePickerOpen = true },
+				) {
+					OutlinedTextField(
+						value = dateLabel,
+						onValueChange = {},
+						enabled = false,
+						label = { Text("Date") },
+						modifier = Modifier.fillMaxWidth(),
+						shape = RoundedCornerShape(14.dp),
+						colors = OutlinedTextFieldDefaults.colors(
+							disabledTextColor = colors.brand,
+							disabledBorderColor = colors.edge,
+							disabledLabelColor = colors.muted,
+							disabledContainerColor = colors.frost.copy(alpha = 0.7f),
+						),
+					)
+				}
+
+				Spacer(Modifier.height(12.dp))
+
+				OutlinedTextField(
+					value = note.amount?.toString().orEmpty(),
+					onValueChange = { value ->
+						onNoteChange { it.copy(amount = value.toDoubleOrNull()) }
+					},
+					label = { Text("Amount") },
+					modifier = Modifier.fillMaxWidth(),
+					singleLine = true,
+					keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+					shape = RoundedCornerShape(14.dp),
+					colors = fieldColors,
+				)
+
+				Spacer(Modifier.height(12.dp))
+
+				OutlinedTextField(
+					value = note.todos,
+					onValueChange = { value -> onNoteChange { it.copy(todos = value) } },
+					label = { Text("To-dos") },
+					modifier = Modifier
+						.fillMaxWidth()
+						.height(120.dp),
+					minLines = 3,
+					shape = RoundedCornerShape(14.dp),
+					colors = fieldColors,
+				)
+
+				Spacer(Modifier.height(12.dp))
+
+				OutlinedTextField(
+					value = note.text,
+					onValueChange = { value -> onNoteChange { it.copy(text = value) } },
+					label = { Text("Text") },
+					modifier = Modifier
+						.fillMaxWidth()
+						.height(160.dp),
+					minLines = 4,
+					shape = RoundedCornerShape(14.dp),
+					colors = fieldColors,
+				)
+
+				Spacer(Modifier.height(10.dp))
+
+				Text(
+					text = "Photos are sent to Gemini to be read.",
+					style = MaterialTheme.typography.bodySmall,
+					color = colors.muted,
+				)
+
+				Spacer(Modifier.height(24.dp))
+
+				SimilarNotesSection(
+					similar = similar,
+					loading = similarLoading,
+					modelMissing = modelMissing,
+					onSimilarClick = onSimilarClick,
+				)
+
+				Spacer(Modifier.height(28.dp))
+
+				Row(
+					modifier = Modifier.fillMaxWidth(),
+					horizontalArrangement = Arrangement.spacedBy(12.dp),
+				) {
+					OutlinedButton(
+						onClick = onDiscard,
+						modifier = Modifier
+							.weight(1f)
+							.height(52.dp),
+						shape = RoundedCornerShape(16.dp),
+						border = BorderStroke(1.dp, colors.edge),
+						colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.brand),
+					) {
+						Text("Discard", style = MaterialTheme.typography.labelLarge)
+					}
+					Button(
+						onClick = onSave,
+						modifier = Modifier
+							.weight(1f)
+							.height(52.dp),
+						shape = RoundedCornerShape(16.dp),
+						colors = ButtonDefaults.buttonColors(
+							containerColor = colors.teal,
+							contentColor = colors.onTeal,
+						),
+					) {
+						Text("Save", style = MaterialTheme.typography.labelLarge)
+					}
+				}
+
+				Spacer(Modifier.height(12.dp))
 		}
 	}
 
@@ -390,97 +380,152 @@ fun ReviewScreen(
 }
 
 @Composable
+private fun SimilarNotesSection(
+	similar: List<Pair<Note, Float>>,
+	loading: Boolean,
+	modelMissing: Boolean,
+	onSimilarClick: (Note) -> Unit,
+) {
+	val colors = YaadTheme.colors
+	Text(
+		text = "Similar notes",
+		style = MaterialTheme.typography.titleLarge,
+		color = colors.brand,
+	)
+	Spacer(Modifier.height(10.dp))
+
+	when {
+		modelMissing -> MissingModelCard()
+
+		loading -> Text(
+			text = "Loading model…",
+			style = MaterialTheme.typography.bodySmall,
+			color = colors.muted,
+		)
+
+		similar.isEmpty() -> Text(
+			text = "No similar notes above the limit yet.",
+			style = MaterialTheme.typography.bodySmall,
+			color = colors.muted,
+		)
+
+		else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+			similar.forEach { (other, score) ->
+				Row(
+					modifier = Modifier
+						.fillMaxWidth()
+						.background(colors.frost, RoundedCornerShape(14.dp))
+						.border(1.dp, colors.edge, RoundedCornerShape(14.dp))
+						.clickable { onSimilarClick(other) }
+						.padding(horizontal = 14.dp, vertical = 12.dp),
+					horizontalArrangement = Arrangement.SpaceBetween,
+					verticalAlignment = Alignment.CenterVertically,
+				) {
+					Text(
+						text = other.title,
+						style = MaterialTheme.typography.titleMedium,
+						color = colors.brand,
+						modifier = Modifier.weight(1f),
+					)
+					Text(
+						text = "%.2f".format(score),
+						style = MaterialTheme.typography.labelLarge,
+						color = colors.mint,
+					)
+				}
+			}
+		}
+	}
+}
+
+@Composable
 fun UnreadableScreen(onRetake: () -> Unit) {
 	val colors = YaadTheme.colors
-	YaadAtmosphere {
-		Column(
+	Column(
+		modifier = Modifier
+			.fillMaxSize()
+			.statusBarsPadding()
+			.navigationBarsPadding()
+			.padding(28.dp),
+		verticalArrangement = Arrangement.Center,
+		horizontalAlignment = Alignment.CenterHorizontally,
+	) {
+		Text(
+			text = "Yaad",
+			style = MaterialTheme.typography.headlineMedium,
+			color = colors.brand,
+		)
+		Spacer(Modifier.height(28.dp))
+		Text(
+			text = "I can't read this photo.",
+			style = MaterialTheme.typography.headlineMedium,
+			color = colors.brand,
+		)
+		Spacer(Modifier.height(10.dp))
+		Text(
+			text = "Try again with more light.",
+			style = MaterialTheme.typography.bodyLarge,
+			color = colors.muted,
+		)
+		Spacer(Modifier.height(36.dp))
+		Button(
+			onClick = onRetake,
 			modifier = Modifier
-				.fillMaxSize()
-				.statusBarsPadding()
-				.navigationBarsPadding()
-				.padding(28.dp),
-			verticalArrangement = Arrangement.Center,
-			horizontalAlignment = Alignment.CenterHorizontally,
+				.fillMaxWidth()
+				.height(52.dp),
+			shape = RoundedCornerShape(16.dp),
+			colors = ButtonDefaults.buttonColors(
+				containerColor = colors.teal,
+				contentColor = colors.onTeal,
+			),
 		) {
-			Text(
-				text = "Yaad",
-				style = MaterialTheme.typography.headlineMedium,
-				color = colors.brand,
-			)
-			Spacer(Modifier.height(28.dp))
-			Text(
-				text = "I can't read this photo.",
-				style = MaterialTheme.typography.headlineMedium,
-				color = colors.brand,
-			)
-			Spacer(Modifier.height(10.dp))
-			Text(
-				text = "Try again with more light.",
-				style = MaterialTheme.typography.bodyLarge,
-				color = colors.muted,
-			)
-			Spacer(Modifier.height(36.dp))
-			Button(
-				onClick = onRetake,
-				modifier = Modifier
-					.fillMaxWidth()
-					.height(52.dp),
-				shape = RoundedCornerShape(16.dp),
-				colors = ButtonDefaults.buttonColors(
-					containerColor = colors.teal,
-					contentColor = colors.onTeal,
-				),
-			) {
-				Text("Retake", style = MaterialTheme.typography.labelLarge)
-			}
-			Spacer(Modifier.height(18.dp))
-			Text(
-				text = "Photos are sent to Gemini to be read.",
-				style = MaterialTheme.typography.bodySmall,
-				color = colors.muted,
-			)
+			Text("Retake", style = MaterialTheme.typography.labelLarge)
 		}
+		Spacer(Modifier.height(18.dp))
+		Text(
+			text = "Photos are sent to Gemini to be read.",
+			style = MaterialTheme.typography.bodySmall,
+			color = colors.muted,
+		)
 	}
 }
 
 @Composable
 fun ErrorScreen(reason: String, onDismiss: () -> Unit) {
 	val colors = YaadTheme.colors
-	YaadAtmosphere {
-		Column(
+	Column(
+		modifier = Modifier
+			.fillMaxSize()
+			.statusBarsPadding()
+			.navigationBarsPadding()
+			.padding(28.dp),
+		verticalArrangement = Arrangement.Center,
+		horizontalAlignment = Alignment.CenterHorizontally,
+	) {
+		Text(
+			text = "Yaad",
+			style = MaterialTheme.typography.headlineMedium,
+			color = colors.brand,
+		)
+		Spacer(Modifier.height(28.dp))
+		Text(
+			text = reason,
+			style = MaterialTheme.typography.bodyLarge,
+			color = colors.brand,
+		)
+		Spacer(Modifier.height(36.dp))
+		Button(
+			onClick = onDismiss,
 			modifier = Modifier
-				.fillMaxSize()
-				.statusBarsPadding()
-				.navigationBarsPadding()
-				.padding(28.dp),
-			verticalArrangement = Arrangement.Center,
-			horizontalAlignment = Alignment.CenterHorizontally,
+				.fillMaxWidth()
+				.height(52.dp),
+			shape = RoundedCornerShape(16.dp),
+			colors = ButtonDefaults.buttonColors(
+				containerColor = colors.teal,
+				contentColor = colors.onTeal,
+			),
 		) {
-			Text(
-				text = "Yaad",
-				style = MaterialTheme.typography.headlineMedium,
-				color = colors.brand,
-			)
-			Spacer(Modifier.height(28.dp))
-			Text(
-				text = reason,
-				style = MaterialTheme.typography.bodyLarge,
-				color = colors.brand,
-			)
-			Spacer(Modifier.height(36.dp))
-			Button(
-				onClick = onDismiss,
-				modifier = Modifier
-					.fillMaxWidth()
-					.height(52.dp),
-				shape = RoundedCornerShape(16.dp),
-				colors = ButtonDefaults.buttonColors(
-					containerColor = colors.teal,
-					contentColor = colors.onTeal,
-				),
-			) {
-				Text("OK", style = MaterialTheme.typography.labelLarge)
-			}
+			Text("OK", style = MaterialTheme.typography.labelLarge)
 		}
 	}
 }
