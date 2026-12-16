@@ -20,6 +20,8 @@ data class Note(
 	val amount: Double?,
 	val todos: String,         // one per line
 	val photoPath: String?,
+	/** Nearest of health / money / home / work / travel (embedding classifier). */
+	val tag: String = "",
 	val createdAt: Long = System.currentTimeMillis(),
 )
 
@@ -41,7 +43,7 @@ interface NoteDao {
 	suspend fun byId(id: Long): Note?
 }
 
-@Database(entities = [Note::class], version = 1, exportSchema = false)
+@Database(entities = [Note::class], version = 2, exportSchema = false)
 abstract class NotesDb : RoomDatabase() {
 	abstract fun notes(): NoteDao
 }

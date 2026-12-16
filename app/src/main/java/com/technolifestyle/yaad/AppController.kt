@@ -13,7 +13,9 @@ class AppController : Application() {
 	private var embedder: Embedder? = null
 	
 	val notesDb: NotesDb by lazy {
-		Room.databaseBuilder(this, NotesDb::class.java, "notes.db").build()
+		Room.databaseBuilder(this, NotesDb::class.java, "notes.db")
+			.fallbackToDestructiveMigration()
+			.build()
 	}
 	
 	override fun onCreate() {

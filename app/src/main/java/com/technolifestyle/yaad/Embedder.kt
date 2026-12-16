@@ -86,14 +86,56 @@ suspend fun scorePairs(embedder: Embedder) {
 /** Hide similar-note cards scoring below this. Tune with Meaning lab. */
 const val SIMILAR_NOTE_LIMIT = 0.81f
 
+/** Offer “you may already have this” at or above this score. */
+const val DUPLICATE_NOTE_LIMIT = 0.90f
+
 const val EMBEDDING_MODEL_FILE = "embeddinggemma-2-text-270m.litertlm"
 
+val NOTE_TAGS = listOf("health", "money", "home", "work", "travel")
+
+fun Note.shortForEmbed() = "$title. $text".take(1000)
+
 suspend fun similarNotes(note: Note, all: List<Note>, embedder: Embedder): List<Pair<Note, Float>> {
-	fun Note.short() = "$title. $text".take(1000)
-	val target = embedder.forSimilarity(note.short())
+	val target = embedder.forSimilarity(note.shortForEmbed())
 	return all.filter { it.id != note.id }
-		.map { it to dot(target, embedder.forSimilarity(it.short())) }
+		.map { it to dot(target, embedder.forSimilarity(it.shortForEmbed())) }
 		.filter { it.second >= SIMILAR_NOTE_LIMIT }
 		.sortedByDescending { it.second }
 		.take(3)
+}
+
+/** Zero-shot tag: nearest of [NOTE_TAGS] by cosine similarity. */
+suspend fun autoTag(note: Note, embedder: Embedder): String {
+	val noteVec = embedder.forSimilarity(note.shortForEmbed())
+	var best = NOTE_TAGS.first()
+	var bestScore = Float.NEGATIVE_INFINITY
+	for (tag in NOTE_TAGS) {
+		val score = dot(noteVec, embedder.forSimilarity(tag))
+		if (score > bestScore) {
+			bestScore = score
+			best = tag
+		}
+	}
+	return best
+}
+
+/** Ten phrases for the similarity heatmap (clusters should light up). */
+val mapSentences = listOf(
+	"Dentist appointment on Friday morning",
+	"Pick up medicine from the pharmacy",
+	"Electricity bill is due next week",
+	"Pay the rent before the fifth",
+	"Fix the kitchen sink leak today",
+	"Buy groceries milk and bread",
+	"Deploy the login fix tonight",
+	"Standup meeting at ten with the team",
+	"Flight to Goa on Saturday evening",
+	"Hotel booking near the railway station",
+)
+
+suspend fun scoreMap(embedder: Embedder, sentences: List<String> = mapSentences): List<List<Float>> {
+	val vectors = sentences.map { embedder.forSimilarity(it) }
+	return vectors.map { a ->
+		vectors.map { b -> dot(a, b) }
+	}
 }
