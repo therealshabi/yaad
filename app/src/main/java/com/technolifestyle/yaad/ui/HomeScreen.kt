@@ -24,6 +24,7 @@ import com.technolifestyle.yaad.ui.theme.YaadTheme
 fun HomeScreen(
 	onOpenSnap: () -> Unit,
 	onOpenMeaningLab: () -> Unit,
+	onOpenSimilarityMap: () -> Unit,
 ) {
 	val colors = YaadTheme.colors
 	Column(
@@ -58,6 +59,12 @@ fun HomeScreen(
 			title = "Meaning lab",
 			subtitle = "Compare phrases and tune similarity on device",
 			onClick = onOpenMeaningLab,
+		)
+		Spacer(Modifier.height(14.dp))
+		HomeEntry(
+			title = "Similarity map",
+			subtitle = "See clusters in a 10×10 score grid",
+			onClick = onOpenSimilarityMap,
 		)
 	}
 }

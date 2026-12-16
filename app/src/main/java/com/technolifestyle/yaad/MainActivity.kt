@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.technolifestyle.yaad.ui.HomeScreen
 import com.technolifestyle.yaad.ui.meaning.MeaningLabScreen
+import com.technolifestyle.yaad.ui.meaning.SimilarityMapScreen
 import com.technolifestyle.yaad.ui.snap.EngineCompareScreen
 import com.technolifestyle.yaad.ui.snap.ErrorScreen
 import com.technolifestyle.yaad.ui.snap.NotesScreen
@@ -43,6 +44,7 @@ private fun navDepth(state: UiState): Int = when (state) {
 	is UiState.Comparing,
 	is UiState.ComparingEngines,
 	is UiState.MeaningLab,
+	is UiState.SimilarityMap,
 	-> 1
 
 	else -> 2
@@ -57,6 +59,7 @@ private fun navKey(state: UiState): String = when (state) {
 	-> "snap"
 
 	is UiState.MeaningLab -> "meaning-lab"
+	is UiState.SimilarityMap -> "similarity-map"
 	is UiState.Review -> "review"
 	is UiState.SizeReport -> "size-report"
 	is UiState.EngineReport -> "engine-report"
@@ -76,6 +79,9 @@ class MainActivity : ComponentActivity() {
 				val viewModel: SnapViewModel = viewModel()
 				val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 				val notes by viewModel.notes.collectAsStateWithLifecycle()
+				val mapScores by viewModel.mapScores.collectAsStateWithLifecycle()
+				val mapLoading by viewModel.mapLoading.collectAsStateWithLifecycle()
+				val mapError by viewModel.mapError.collectAsStateWithLifecycle()
 				val shareUris by sharedImageUris.collectAsStateWithLifecycle()
 
 				BackHandler(enabled = uiState !is UiState.Home) {
@@ -123,6 +129,7 @@ class MainActivity : ComponentActivity() {
 							HomeScreen(
 								onOpenSnap = viewModel::openSnap,
 								onOpenMeaningLab = viewModel::openMeaningLab,
+								onOpenSimilarityMap = viewModel::openSimilarityMap,
 							)
 
 						is UiState.Snap,
@@ -149,17 +156,30 @@ class MainActivity : ComponentActivity() {
 						is UiState.MeaningLab ->
 							MeaningLabScreen(onBack = viewModel::goHome)
 
+						is UiState.SimilarityMap ->
+							SimilarityMapScreen(
+								scores = mapScores,
+								loading = mapLoading,
+								error = mapError,
+								onBack = viewModel::goHome,
+							)
+
 						is UiState.Review ->
 							ReviewScreen(
 								note = state.note,
 								unsure = state.unsure,
 								similar = state.similar,
 								similarLoading = state.similarLoading,
+								tagging = state.tagging,
 								modelMissing = state.modelMissing,
+								duplicateOffer = state.duplicateOffer,
 								onNoteChange = viewModel::updateReview,
 								onSave = viewModel::save,
 								onDiscard = viewModel::discard,
 								onSimilarClick = viewModel::openNote,
+								onOpenDuplicate = viewModel::openDuplicate,
+								onSaveAnyway = viewModel::saveAnyway,
+								onDismissDuplicate = viewModel::dismissDuplicateOffer,
 							)
 
 						is UiState.SizeReport ->
