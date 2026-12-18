@@ -137,6 +137,7 @@ fun SearchTestScreen(
 									notes = notes,
 									onRunDay18 = viewModel::runDay18Experiment,
 									onRunMemoryBench = viewModel::runMemoryBench,
+									onRunDimBench = viewModel::runDimBench,
 									onDraftQuestion = viewModel::onDraftQuestion,
 									onSelectNote = viewModel::onSelectNote,
 									onAddProbe = viewModel::addProbe,
@@ -159,6 +160,7 @@ private fun SearchTestBody(
 	notes: List<com.technolifestyle.yaad.database.Note>,
 	onRunDay18: () -> Unit,
 	onRunMemoryBench: () -> Unit,
+	onRunDimBench: () -> Unit,
 	onDraftQuestion: (String) -> Unit,
 	onSelectNote: (Long?) -> Unit,
 	onAddProbe: () -> Unit,
@@ -238,6 +240,30 @@ private fun SearchTestBody(
 				text = "${bench.chunkCount} chunks — DB decode: ${bench.dbMs} ms · in memory: ${bench.memMs} ms",
 				style = MaterialTheme.typography.bodyMedium,
 				color = colors.teal,
+			)
+		}
+		OutlinedButton(
+			onClick = onRunDimBench,
+			enabled = !state.running,
+			modifier = Modifier
+				.fillMaxWidth()
+				.height(48.dp),
+			shape = RoundedCornerShape(14.dp),
+		) {
+			Text("Compare 768-d vs 256-d recall", style = MaterialTheme.typography.labelLarge)
+		}
+		state.dimBench?.let { bench ->
+			Text(
+				text = "Meaning Recall@5 — ${bench.fullDims}-d: ${"%.0f".format(bench.fullRecall * 100)}% · " +
+					"${bench.shortDims}-d: ${"%.0f".format(bench.shortRecall * 100)}% · " +
+					"drop ${"%.0f".format(bench.recallDrop * 100)} pts",
+				style = MaterialTheme.typography.bodyMedium,
+				color = colors.teal,
+			)
+			Text(
+				text = "256-d keeps the first third of each vector and re-normalises (≈3× smaller index).",
+				style = MaterialTheme.typography.bodySmall,
+				color = colors.muted,
 			)
 		}
 

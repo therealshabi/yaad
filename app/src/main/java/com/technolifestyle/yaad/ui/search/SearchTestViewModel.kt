@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.technolifestyle.yaad.DimBenchResult
+import com.technolifestyle.yaad.EMBED_DIM_FULL
+import com.technolifestyle.yaad.EMBED_DIM_SHORT
 import com.technolifestyle.yaad.MemoryBenchResult
 import com.technolifestyle.yaad.NoteIndex
 import com.technolifestyle.yaad.Probe
@@ -12,6 +15,7 @@ import com.technolifestyle.yaad.database.Note
 import com.technolifestyle.yaad.day18Notes
 import com.technolifestyle.yaad.day18Probes
 import com.technolifestyle.yaad.hasEmbeddingModel
+import com.technolifestyle.yaad.recallAt5
 import com.technolifestyle.yaad.toNote
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -53,6 +57,7 @@ data class SearchTestUiState(
 	val chunkRuns: List<ChunkRunResult> = emptyList(),
 	val winner: String? = null,
 	val memoryBench: MemoryBenchResult? = null,
+	val dimBench: DimBenchResult? = null,
 	val error: String? = null,
 )
 
@@ -149,6 +154,47 @@ class SearchTestViewModel(application: Application) : AndroidViewModel(applicati
 						running = false,
 						status = null,
 						error = e.message ?: "Memory bench failed.",
+					)
+				}
+			}
+		}
+	}
+
+	/** Rebuild at 768 vs 256 dims and compare hybrid Recall@5. */
+	fun runDimBench() {
+		if (!hasEmbeddingModel(getApplication())) {
+			_ui.update { it.copy(error = "Embedding model missing. Push the .litertlm file first.") }
+			return
+		}
+		viewModelScope.launch {
+			_ui.update {
+				it.copy(running = true, error = null, dimBench = null, status = "Seeding notes for dim bench…")
+			}
+			try {
+				Yaad.init(getApplication())
+				val probes = ensureDay18NotesAndProbes()
+				saveProbes(probes)
+				_ui.update { it.copy(probes = probes, status = "Rebuilding full $EMBED_DIM_FULL-d index…") }
+				Yaad.index.rebuildAll(maxChars = 600, dims = EMBED_DIM_FULL)
+				val fullRecall = recallAt5(probes) { Yaad.index.byMeaning(it) }
+
+				_ui.update { it.copy(status = "Rebuilding short $EMBED_DIM_SHORT-d index…") }
+				Yaad.index.rebuildAll(maxChars = 600, dims = EMBED_DIM_SHORT)
+				val shortRecall = recallAt5(probes) { Yaad.index.byMeaning(it) }
+
+				_ui.update {
+					it.copy(
+						running = false,
+						status = null,
+						dimBench = DimBenchResult(fullRecall = fullRecall, shortRecall = shortRecall),
+					)
+				}
+			} catch (e: Exception) {
+				_ui.update {
+					it.copy(
+						running = false,
+						status = null,
+						error = e.message ?: "Dim bench failed.",
 					)
 				}
 			}
