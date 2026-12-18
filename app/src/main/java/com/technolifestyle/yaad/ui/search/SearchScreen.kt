@@ -121,6 +121,50 @@ fun SearchScreen(
 			}
 		}
 
+		Spacer(Modifier.height(8.dp))
+		Text(
+			text = "Filter first (before scoring)",
+			style = MaterialTheme.typography.labelMedium,
+			color = colors.muted,
+		)
+		Spacer(Modifier.height(6.dp))
+		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+			FilterChip(
+				selected = state.thisWeek,
+				onClick = { viewModel.onThisWeekChange(!state.thisWeek) },
+				label = { Text("This week") },
+				colors = FilterChipDefaults.filterChipColors(
+					selectedContainerColor = colors.mint.copy(alpha = 0.22f),
+					selectedLabelColor = colors.brand,
+					containerColor = colors.frost,
+					labelColor = colors.muted,
+				),
+				border = FilterChipDefaults.filterChipBorder(
+					enabled = true,
+					selected = state.thisWeek,
+					borderColor = colors.edge,
+					selectedBorderColor = colors.mint,
+				),
+			)
+			FilterChip(
+				selected = state.billsOnly,
+				onClick = { viewModel.onBillsOnlyChange(!state.billsOnly) },
+				label = { Text("Bills only") },
+				colors = FilterChipDefaults.filterChipColors(
+					selectedContainerColor = colors.mint.copy(alpha = 0.22f),
+					selectedLabelColor = colors.brand,
+					containerColor = colors.frost,
+					labelColor = colors.muted,
+				),
+				border = FilterChipDefaults.filterChipBorder(
+					enabled = true,
+					selected = state.billsOnly,
+					borderColor = colors.edge,
+					selectedBorderColor = colors.mint,
+				),
+			)
+		}
+
 		if (state.indexing) {
 			Spacer(Modifier.height(10.dp))
 			Text(

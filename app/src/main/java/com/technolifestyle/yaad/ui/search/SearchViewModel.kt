@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.technolifestyle.yaad.NoteIndex
+import com.technolifestyle.yaad.SearchFilter
 import com.technolifestyle.yaad.Yaad
 import com.technolifestyle.yaad.database.Note
 import com.technolifestyle.yaad.indexSoon
@@ -27,6 +28,8 @@ data class SearchResult(
 data class SearchUiState(
 	val query: String = "",
 	val mode: SearchMode = SearchMode.Both,
+	val thisWeek: Boolean = false,
+	val billsOnly: Boolean = false,
 	val results: List<SearchResult> = emptyList(),
 	val searching: Boolean = false,
 	val hasSearched: Boolean = false,
@@ -65,6 +68,16 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 		scheduleSearch()
 	}
 
+	fun onThisWeekChange(enabled: Boolean) {
+		_ui.update { it.copy(thisWeek = enabled, error = null) }
+		scheduleSearch()
+	}
+
+	fun onBillsOnlyChange(enabled: Boolean) {
+		_ui.update { it.copy(billsOnly = enabled, error = null) }
+		scheduleSearch()
+	}
+
 	private fun scheduleSearch() {
 		searchJob?.cancel()
 		val query = _ui.value.query.trim()
@@ -74,17 +87,18 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
 		}
 		searchJob = viewModelScope.launch {
 			delay(300)
-			runSearch(query, _ui.value.mode)
+			val s = _ui.value
+			runSearch(query, s.mode, SearchFilter(thisWeek = s.thisWeek, billsOnly = s.billsOnly))
 		}
 	}
 
-	private suspend fun runSearch(query: String, mode: SearchMode) {
+	private suspend fun runSearch(query: String, mode: SearchMode, filter: SearchFilter) {
 		_ui.update { it.copy(searching = true, error = null) }
 		try {
 			val hits = when (mode) {
-				SearchMode.Words -> Yaad.index.byWords(query, k = 20)
-				SearchMode.Meaning -> Yaad.index.byMeaning(query, k = 20)
-				SearchMode.Both -> Yaad.index.search(query, k = 20)
+				SearchMode.Words -> Yaad.index.byWords(query, k = 20, filter = filter)
+				SearchMode.Meaning -> Yaad.index.byMeaning(query, k = 20, filter = filter)
+				SearchMode.Both -> Yaad.index.search(query, k = 20, filter = filter)
 			}.bestPerNote()
 			val results = hits.mapNotNull { hit ->
 				Yaad.notes.byId(hit.noteId)?.let { note -> SearchResult(note, hit) }

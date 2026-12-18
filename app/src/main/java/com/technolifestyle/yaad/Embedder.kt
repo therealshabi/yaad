@@ -174,6 +174,14 @@ fun chunkText(text: String, maxChars: Int = 600, overlap: Int = 100): List<Strin
 	return chunks.filter { it.isNotEmpty() }
 }
 
+/** Narrow the note set before scoring. */
+data class SearchFilter(
+	val thisWeek: Boolean = false,
+	val billsOnly: Boolean = false,
+) {
+	val active: Boolean get() = thisWeek || billsOnly
+}
+
 class NoteIndex(
 	private val notes: NoteDao,
 	private val chunks: ChunkDao,
@@ -218,23 +226,59 @@ class NoteIndex(
 			"have has this that with from about there").split(" ").toSet()
 	
 	data class Hit(val noteId: Long, val text: String, val cosine: Float, val words: Int)
-	
-	private suspend fun score(query: String): List<Hit> = withContext(Dispatchers.Default) {
-		val q = embedder.forQuery(query)
-		val words = query.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.length > 2 && it !in smallWords }.toSet()
-		chunks.all().map { c ->
-			val text = c.text.lowercase()
-			Hit(c.noteId, c.text, dot(q, c.vector.toFloats()), words.count { it in text })
+
+	private suspend fun allowedNoteIds(filter: SearchFilter): Set<Long>? {
+		if (!filter.active) return null
+		val today = java.time.LocalDate.now()
+		val weekStart = today.minusDays(6)
+		val weekStartMs =
+			weekStart.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+		return notes.list().asSequence()
+			.filter { note ->
+				val weekOk = !filter.thisWeek || noteInThisWeek(note, weekStart, today, weekStartMs)
+				val billOk = !filter.billsOnly || note.kind.equals("bill", ignoreCase = true)
+				weekOk && billOk
+			}
+			.map { it.id }
+			.toSet()
+	}
+
+	private fun noteInThisWeek(
+		note: Note,
+		weekStart: java.time.LocalDate,
+		today: java.time.LocalDate,
+		weekStartMs: Long,
+	): Boolean {
+		val dated = note.date?.let { raw ->
+			runCatching { java.time.LocalDate.parse(raw) }.getOrNull()
 		}
+		if (dated != null) return !dated.isBefore(weekStart) && !dated.isAfter(today)
+		return note.createdAt >= weekStartMs
 	}
 	
-	suspend fun byMeaning(query: String, k: Int = 5) = score(query).sortedByDescending { it.cosine }.take(k)
+	private suspend fun score(
+		query: String,
+		filter: SearchFilter = SearchFilter(),
+	): List<Hit> = withContext(Dispatchers.Default) {
+		val q = embedder.forQuery(query)
+		val words = query.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.length > 2 && it !in smallWords }.toSet()
+		val allowed = allowedNoteIds(filter)
+		chunks.all()
+			.filter { allowed == null || it.noteId in allowed }
+			.map { c ->
+				val text = c.text.lowercase()
+				Hit(c.noteId, c.text, dot(q, c.vector.toFloats()), words.count { it in text })
+			}
+	}
 	
-	suspend fun byWords(query: String, k: Int = 5) =
-		score(query).filter { it.words > 0 }.sortedByDescending { it.words }.take(k)
+	suspend fun byMeaning(query: String, k: Int = 5, filter: SearchFilter = SearchFilter()) =
+		score(query, filter).sortedByDescending { it.cosine }.take(k)
 	
-	suspend fun search(query: String, k: Int = 5): List<Hit> {
-		val hits = score(query)
+	suspend fun byWords(query: String, k: Int = 5, filter: SearchFilter = SearchFilter()) =
+		score(query, filter).filter { it.words > 0 }.sortedByDescending { it.words }.take(k)
+	
+	suspend fun search(query: String, k: Int = 5, filter: SearchFilter = SearchFilter()): List<Hit> {
+		val hits = score(query, filter)
 		val meaning = hits.sortedByDescending { it.cosine }.take(20)
 		val words = hits.filter { it.words > 0 }.sortedByDescending { it.words }.take(20)
 		// Reciprocal rank fusion: a high place on either list counts, on both lists counts more.
