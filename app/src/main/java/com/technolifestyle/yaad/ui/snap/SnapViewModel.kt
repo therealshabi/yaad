@@ -13,6 +13,7 @@ import com.technolifestyle.yaad.compareEngines
 import com.technolifestyle.yaad.compareSizes
 import com.technolifestyle.yaad.database.Note
 import com.technolifestyle.yaad.hasEmbeddingModel
+import com.technolifestyle.yaad.indexSoon
 import com.technolifestyle.yaad.mapSentences
 import com.technolifestyle.yaad.openEmbedder
 import com.technolifestyle.yaad.openNotesDb
@@ -37,6 +38,8 @@ sealed interface UiState {
 	data object ComparingEngines : UiState
 	data object MeaningLab : UiState
 	data object SimilarityMap : UiState
+	data object Search : UiState
+	data object SearchTest : UiState
 	data class Review(
 		val note: Note,
 		val unsure: List<String>,
@@ -73,6 +76,8 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 	private val _mapError = MutableStateFlow<String?>(null)
 	val mapError: StateFlow<String?> = _mapError.asStateFlow()
 
+	private var afterReview: UiState = UiState.Snap
+
 	fun openSnap() {
 		_uiState.value = UiState.Snap
 	}
@@ -86,6 +91,14 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 		loadSimilarityMap()
 	}
 
+	fun openSearch() {
+		_uiState.value = UiState.Search
+	}
+
+	fun openSearchTest() {
+		_uiState.value = UiState.SearchTest
+	}
+
 	fun goHome() {
 		_uiState.value = UiState.Home
 	}
@@ -93,8 +106,13 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 	/** @return true if back was consumed (do not finish activity). */
 	fun onBack(): Boolean = when (val state = _uiState.value) {
 		UiState.Home -> false
-		UiState.Snap, UiState.MeaningLab, UiState.SimilarityMap -> {
+		UiState.Snap, UiState.MeaningLab, UiState.SimilarityMap, UiState.Search -> {
 			_uiState.value = UiState.Home
+			true
+		}
+
+		UiState.SearchTest -> {
+			_uiState.value = UiState.Search
 			true
 		}
 
@@ -110,7 +128,7 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 			if (state is UiState.Review && state.note.isNew) {
 				state.note.photoPath?.let { path -> File(path).delete() }
 			}
-			_uiState.value = UiState.Snap
+			_uiState.value = afterReview
 			true
 		}
 	}
@@ -173,9 +191,12 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 		}
 	}
 
-	fun openNote(note: Note) {
+	fun openNote(note: Note, returnTo: UiState = UiState.Snap) {
+		afterReview = returnTo
 		showReview(note, unsure = emptyList())
 	}
+
+	fun openSearchNote(note: Note) = openNote(note, returnTo = UiState.Search)
 
 	fun updateReview(transform: (Note) -> Note) {
 		val current = _uiState.value as? UiState.Review ?: return
@@ -193,10 +214,12 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 					return@launch
 				}
 				dao.insert(note)
+				indexSoon(getApplication())
 			} else {
 				dao.update(note)
+				indexSoon(getApplication())
 			}
-			_uiState.value = UiState.Snap
+			_uiState.value = afterReview
 		}
 	}
 
@@ -209,7 +232,8 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 			} else {
 				dao.update(note)
 			}
-			_uiState.value = UiState.Snap
+			indexSoon(getApplication())
+			_uiState.value = afterReview
 		}
 	}
 
@@ -233,11 +257,12 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 		if (review?.note?.isNew == true) {
 			review.note.photoPath?.let { path -> File(path).delete() }
 		}
-		_uiState.value = UiState.Snap
+		_uiState.value = afterReview
 	}
 
 	fun retake() {
 		_uiState.value = UiState.Snap
+		afterReview = UiState.Snap
 	}
 
 	fun dismissError() {

@@ -23,6 +23,7 @@ import com.technolifestyle.yaad.ui.theme.YaadTheme
 @Composable
 fun HomeScreen(
 	onOpenSnap: () -> Unit,
+	onOpenSearch: () -> Unit,
 	onOpenMeaningLab: () -> Unit,
 	onOpenSimilarityMap: () -> Unit,
 ) {
@@ -53,6 +54,12 @@ fun HomeScreen(
 			title = "Snap",
 			subtitle = "Capture bills, invites, and whiteboards into notes",
 			onClick = onOpenSnap,
+		)
+		Spacer(Modifier.height(14.dp))
+		HomeEntry(
+			title = "Search",
+			subtitle = "Find notes by words, meaning, or both",
+			onClick = onOpenSearch,
 		)
 		Spacer(Modifier.height(14.dp))
 		HomeEntry(

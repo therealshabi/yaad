@@ -25,6 +25,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.technolifestyle.yaad.ui.HomeScreen
 import com.technolifestyle.yaad.ui.meaning.MeaningLabScreen
 import com.technolifestyle.yaad.ui.meaning.SimilarityMapScreen
+import com.technolifestyle.yaad.ui.search.SearchScreen
+import com.technolifestyle.yaad.ui.search.SearchTestScreen
 import com.technolifestyle.yaad.ui.snap.EngineCompareScreen
 import com.technolifestyle.yaad.ui.snap.ErrorScreen
 import com.technolifestyle.yaad.ui.snap.NotesScreen
@@ -45,6 +47,7 @@ private fun navDepth(state: UiState): Int = when (state) {
 	is UiState.ComparingEngines,
 	is UiState.MeaningLab,
 	is UiState.SimilarityMap,
+	is UiState.Search,
 	-> 1
 
 	else -> 2
@@ -60,6 +63,8 @@ private fun navKey(state: UiState): String = when (state) {
 
 	is UiState.MeaningLab -> "meaning-lab"
 	is UiState.SimilarityMap -> "similarity-map"
+	is UiState.Search -> "search"
+	is UiState.SearchTest -> "search-test"
 	is UiState.Review -> "review"
 	is UiState.SizeReport -> "size-report"
 	is UiState.EngineReport -> "engine-report"
@@ -119,7 +124,8 @@ class MainActivity : ComponentActivity() {
 									slideInHorizontally(slide) { full -> full / 5 } togetherWith
 										slideOutHorizontally(slide) { full -> -full / 5 }
 							}
-							transform.using(SizeTransform(clip = true) { _, _ -> snap() })
+							// clip=false so mid-list scroll capture isn't clipped by AnimatedContent
+							transform.using(SizeTransform(clip = false) { _, _ -> snap() })
 						},
 						contentKey = ::navKey,
 						label = "screen",
@@ -128,6 +134,7 @@ class MainActivity : ComponentActivity() {
 						is UiState.Home ->
 							HomeScreen(
 								onOpenSnap = viewModel::openSnap,
+								onOpenSearch = viewModel::openSearch,
 								onOpenMeaningLab = viewModel::openMeaningLab,
 								onOpenSimilarityMap = viewModel::openSimilarityMap,
 							)
@@ -152,6 +159,16 @@ class MainActivity : ComponentActivity() {
 								onNoteClick = viewModel::openNote,
 								onBack = viewModel::goHome,
 							)
+
+						is UiState.Search ->
+							SearchScreen(
+								onBack = viewModel::goHome,
+								onOpenNote = viewModel::openSearchNote,
+								onOpenTest = viewModel::openSearchTest,
+							)
+
+						is UiState.SearchTest ->
+							SearchTestScreen(onBack = viewModel::openSearch)
 
 						is UiState.MeaningLab ->
 							MeaningLabScreen(onBack = viewModel::goHome)
