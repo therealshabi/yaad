@@ -72,4 +72,6 @@ dependencies {
 	ksp(libs.androidx.room.compiler)
 	
 	implementation(libs.litertlm.android) // or newer
+	
+	implementation(libs.androidx.work.runtime.ktx) // or newer
 }

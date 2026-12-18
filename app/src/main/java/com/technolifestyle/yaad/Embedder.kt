@@ -4,7 +4,12 @@ import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.EmbeddingEngine
 import com.google.ai.edge.litertlm.EmbeddingEngineConfig
 import com.google.ai.edge.litertlm.InputData
+import com.technolifestyle.yaad.database.Chunk
+import com.technolifestyle.yaad.database.ChunkDao
 import com.technolifestyle.yaad.database.Note
+import com.technolifestyle.yaad.database.NoteDao
+import com.technolifestyle.yaad.database.toBytes
+import com.technolifestyle.yaad.database.toFloats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,7 +39,9 @@ class Embedder(private val model: File, private val cacheDir: File) {
 	}
 	
 	// The prefix tells the model what the text is for.
-	suspend fun forSimilarity(text: String) = embed("task: sentence similarity | query: ${text.trim()}")
+	suspend fun forSimilarity(text: String) =
+		embed("task: sentence similarity | query: ${text.trim()}")
+	
 	suspend fun forQuery(text: String) = embed("task: search result | query: ${text.trim()}")
 	suspend fun forDocument(title: String, text: String) =
 		embed("title: ${title.ifBlank { "none" }} | text: ${text.trim()}")
@@ -74,11 +81,11 @@ suspend fun scorePairs(embedder: Embedder) {
 	val scores = testPairs.map { p ->
 		p to dot(embedder.forSimilarity(p.a), embedder.forSimilarity(p.b))
 	}
-
+	
 	scores.sortedByDescending { it.second }.forEach { (p, s) ->
 		println("%.2f %s  %s | %s".format(s, if (p.same) "SAME" else "diff", p.a, p.b))
 	}
-
+	
 	println("Lowest SAME: %.2f".format(scores.filter { it.first.same }.minOf { it.second }))
 	println("Highest diff: %.2f".format(scores.filterNot { it.first.same }.maxOf { it.second }))
 }
@@ -133,9 +140,110 @@ val mapSentences = listOf(
 	"Hotel booking near the railway station",
 )
 
-suspend fun scoreMap(embedder: Embedder, sentences: List<String> = mapSentences): List<List<Float>> {
+suspend fun scoreMap(
+	embedder: Embedder,
+	sentences: List<String> = mapSentences
+): List<List<Float>> {
 	val vectors = sentences.map { embedder.forSimilarity(it) }
 	return vectors.map { a ->
 		vectors.map { b -> dot(a, b) }
 	}
+}
+
+fun chunkText(text: String, maxChars: Int = 600, overlap: Int = 100): List<String> {
+	val cleanText = text.trim()
+	val chunks = mutableListOf<String>()
+	var start = 0
+	while (start < cleanText.length) {
+		var end = minOf(start + maxChars, cleanText.length)
+		if (end < cleanText.length) {
+			// Cut at a paragraph, a line, a sentence or a word, whichever comes first on this list.
+			val window = cleanText.substring(start, end)
+			val cut = listOf("\n\n", "\n", ". ", " ")
+				.map { window.lastIndexOf(it) }
+				.firstOrNull { it > maxChars / 2 }
+			if (cut != null) end = start + cut + 1
+		}
+		
+		chunks += cleanText.substring(start, end).trim()
+		if (end == cleanText.length) break
+		val back = cleanText.indexOf(' ', end - overlap) // start the overlap on a whole word
+		start = if (back in 0 until end - 1) back + 1 else end
+	}
+	
+	return chunks.filter { it.isNotEmpty() }
+}
+
+class NoteIndex(
+	private val notes: NoteDao,
+	private val chunks: ChunkDao,
+	private val embedder: Embedder
+) {
+	@Volatile
+	var chunkMaxChars: Int = 600
+		private set
+
+	suspend fun add(note: Note) {
+		val rows = chunkText(
+			"${note.title}\n${note.text}\n${note.todos}",
+			maxChars = chunkMaxChars,
+		).map { piece ->
+			Chunk(
+				noteId = note.id,
+				text = piece,
+				vector = embedder.forDocument(note.title, piece).toBytes(),
+				modelId = embedder.modelId,
+			)
+		}
+		
+		chunks.replace(note.id, rows)
+	}
+	
+	/** Index every note that isn't indexed yet. Safe to run again and again. */
+	suspend fun catchUp() {
+		chunks.deleteOtherModels(embedder.modelId) // a new model means new vectors
+		val done = chunks.indexedNotes().toSet()
+		notes.list().filter { it.id !in done }.forEach { add(it) }
+	}
+
+	/** Wipe chunks, set size, and re-embed every note. */
+	suspend fun rebuildAll(maxChars: Int) {
+		chunkMaxChars = maxChars
+		chunks.deleteAll()
+		notes.list().forEach { add(it) }
+	}
+	
+	// Words in almost every question. They say nothing about which note fits.
+	private val smallWords = ("the and for are was what when where which who how does did can you your " +
+			"have has this that with from about there").split(" ").toSet()
+	
+	data class Hit(val noteId: Long, val text: String, val cosine: Float, val words: Int)
+	
+	private suspend fun score(query: String): List<Hit> = withContext(Dispatchers.Default) {
+		val q = embedder.forQuery(query)
+		val words = query.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.length > 2 && it !in smallWords }.toSet()
+		chunks.all().map { c ->
+			val text = c.text.lowercase()
+			Hit(c.noteId, c.text, dot(q, c.vector.toFloats()), words.count { it in text })
+		}
+	}
+	
+	suspend fun byMeaning(query: String, k: Int = 5) = score(query).sortedByDescending { it.cosine }.take(k)
+	
+	suspend fun byWords(query: String, k: Int = 5) =
+		score(query).filter { it.words > 0 }.sortedByDescending { it.words }.take(k)
+	
+	suspend fun search(query: String, k: Int = 5): List<Hit> {
+		val hits = score(query)
+		val meaning = hits.sortedByDescending { it.cosine }.take(20)
+		val words = hits.filter { it.words > 0 }.sortedByDescending { it.words }.take(20)
+		// Reciprocal rank fusion: a high place on either list counts, on both lists counts more.
+		val points = HashMap<Hit, Double>()
+		for (list in listOf(meaning, words)) {
+			list.forEachIndexed { place, hit -> points.merge(hit, 1.0 / (60 + place + 1), Double::plus) }
+		}
+		
+		return points.entries.sortedByDescending { it.value }.take(k).map { it.key }
+	}
+// end of NoteIndex
 }

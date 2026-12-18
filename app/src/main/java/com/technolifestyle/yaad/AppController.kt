@@ -14,7 +14,7 @@ class AppController : Application() {
 	
 	val notesDb: NotesDb by lazy {
 		Room.databaseBuilder(this, NotesDb::class.java, "notes.db")
-			.fallbackToDestructiveMigration()
+			.fallbackToDestructiveMigration(false)
 			.build()
 	}
 	
@@ -22,6 +22,8 @@ class AppController : Application() {
 		super.onCreate()
 		Firebase.initialize(this)
 		installAppCheck()
+		
+		Yaad.init(this)
 	}
 	
 	override fun onTerminate() {
