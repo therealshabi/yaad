@@ -136,6 +136,7 @@ fun SearchTestScreen(
 									state = state,
 									notes = notes,
 									onRunDay18 = viewModel::runDay18Experiment,
+									onRunMemoryBench = viewModel::runMemoryBench,
 									onDraftQuestion = viewModel::onDraftQuestion,
 									onSelectNote = viewModel::onSelectNote,
 									onAddProbe = viewModel::addProbe,
@@ -157,6 +158,7 @@ private fun SearchTestBody(
 	state: SearchTestUiState,
 	notes: List<com.technolifestyle.yaad.database.Note>,
 	onRunDay18: () -> Unit,
+	onRunMemoryBench: () -> Unit,
 	onDraftQuestion: (String) -> Unit,
 	onSelectNote: (Long?) -> Unit,
 	onAddProbe: () -> Unit,
@@ -217,6 +219,26 @@ private fun SearchTestBody(
 			state.winner?.let { winner ->
 				Text(winner, style = MaterialTheme.typography.titleMedium, color = colors.teal)
 			}
+		}
+
+		Spacer(Modifier.height(10.dp))
+		Text("Speed & size", style = MaterialTheme.typography.titleMedium, color = colors.brand)
+		OutlinedButton(
+			onClick = onRunMemoryBench,
+			enabled = !state.running,
+			modifier = Modifier
+				.fillMaxWidth()
+				.height(48.dp),
+			shape = RoundedCornerShape(14.dp),
+		) {
+			Text("Bench memory vs DB (1,000 chunks)", style = MaterialTheme.typography.labelLarge)
+		}
+		state.memoryBench?.let { bench ->
+			Text(
+				text = "${bench.chunkCount} chunks — DB decode: ${bench.dbMs} ms · in memory: ${bench.memMs} ms",
+				style = MaterialTheme.typography.bodyMedium,
+				color = colors.teal,
+			)
 		}
 
 		Spacer(Modifier.height(10.dp))

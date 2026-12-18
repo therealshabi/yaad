@@ -182,6 +182,8 @@ data class SearchFilter(
 	val active: Boolean get() = thisWeek || billsOnly
 }
 
+data class MemoryBenchResult(val chunkCount: Int, val dbMs: Long, val memMs: Long)
+
 class NoteIndex(
 	private val notes: NoteDao,
 	private val chunks: ChunkDao,
@@ -190,6 +192,46 @@ class NoteIndex(
 	@Volatile
 	var chunkMaxChars: Int = 600
 		private set
+
+	private data class MemChunk(
+		val noteId: Long,
+		val text: String,
+		val vector: FloatArray,
+	) {
+		override fun equals(other: Any?): Boolean {
+			if (this === other) return true
+			if (other !is MemChunk) return false
+			if (noteId != other.noteId) return false
+			if (text != other.text) return false
+			if (!vector.contentEquals(other.vector)) return false
+			return true
+		}
+
+		override fun hashCode(): Int {
+			var result = noteId.hashCode()
+			result = 31 * result + text.hashCode()
+			result = 31 * result + vector.contentHashCode()
+			return result
+		}
+	}
+
+	@Volatile
+	private var mem: List<MemChunk>? = null
+	private val memLock = Mutex()
+
+	private fun invalidateMem() {
+		mem = null
+	}
+
+	private suspend fun ensureMem(): List<MemChunk> {
+		mem?.let { return it }
+		return memLock.withLock {
+			mem?.let { return it }
+			chunks.all().map { c ->
+				MemChunk(c.noteId, c.text, c.vector.toFloats())
+			}.also { mem = it }
+		}
+	}
 
 	suspend fun add(note: Note) {
 		val rows = chunkText(
@@ -205,6 +247,7 @@ class NoteIndex(
 		}
 		
 		chunks.replace(note.id, rows)
+		invalidateMem()
 	}
 	
 	/** Index every note that isn't indexed yet. Safe to run again and again. */
@@ -212,14 +255,19 @@ class NoteIndex(
 		chunks.deleteOtherModels(embedder.modelId) // a new model means new vectors
 		val done = chunks.indexedNotes().toSet()
 		notes.list().filter { it.id !in done }.forEach { add(it) }
+		ensureMem()
 	}
 
 	/** Wipe chunks, set size, and re-embed every note. */
 	suspend fun rebuildAll(maxChars: Int) {
 		chunkMaxChars = maxChars
 		chunks.deleteAll()
+		invalidateMem()
 		notes.list().forEach { add(it) }
+		ensureMem()
 	}
+
+	suspend fun chunkCount(): Int = ensureMem().size
 	
 	// Words in almost every question. They say nothing about which note fits.
 	private val smallWords = ("the and for are was what when where which who how does did can you your " +
@@ -255,20 +303,33 @@ class NoteIndex(
 		if (dated != null) return !dated.isBefore(weekStart) && !dated.isAfter(today)
 		return note.createdAt >= weekStartMs
 	}
+
+	private fun queryWords(query: String): Set<String> =
+		query.lowercase()
+			.split(Regex("[^\\p{L}\\p{M}\\p{N}]+"))
+			.filter { it.length > 2 && it !in smallWords }
+			.toSet()
+
+	private fun scoreRows(
+		q: FloatArray,
+		words: Set<String>,
+		rows: List<MemChunk>,
+	): List<Hit> = rows.map { c ->
+		val text = c.text.lowercase()
+		Hit(c.noteId, c.text, dot(q, c.vector), words.count { it in text })
+	}
 	
 	private suspend fun score(
 		query: String,
 		filter: SearchFilter = SearchFilter(),
 	): List<Hit> = withContext(Dispatchers.Default) {
 		val q = embedder.forQuery(query)
-		val words = query.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.length > 2 && it !in smallWords }.toSet()
+		val words = queryWords(query)
 		val allowed = allowedNoteIds(filter)
-		chunks.all()
-			.filter { allowed == null || it.noteId in allowed }
-			.map { c ->
-				val text = c.text.lowercase()
-				Hit(c.noteId, c.text, dot(q, c.vector.toFloats()), words.count { it in text })
-			}
+		val rows = ensureMem().let { all ->
+			if (allowed == null) all else all.filter { it.noteId in allowed }
+		}
+		scoreRows(q, words, rows)
 	}
 	
 	suspend fun byMeaning(query: String, k: Int = 5, filter: SearchFilter = SearchFilter()) =
@@ -288,6 +349,46 @@ class NoteIndex(
 		}
 		
 		return points.entries.sortedByDescending { it.value }.take(k).map { it.key }
+	}
+
+	/**
+	 * Time one meaning pass over [targetChunks] rows:
+	 * - db path: read table + decode every search
+	 * - mem path: decode once, then score
+	 */
+	suspend fun benchMemoryVsDb(
+		query: String = "When is my doctor's appointment?",
+		targetChunks: Int = 1_000,
+	): MemoryBenchResult = withContext(Dispatchers.Default) {
+		val raw = chunks.all()
+		require(raw.isNotEmpty()) { "Index is empty. Save a few notes first." }
+		val padded = buildList(targetChunks) {
+			var i = 0
+			while (size < targetChunks) {
+				add(raw[i % raw.size])
+				i++
+			}
+		}
+		val q = embedder.forQuery(query)
+		val words = queryWords(query)
+
+		val dbMs = kotlin.system.measureTimeMillis {
+			var sink = 0f
+			padded.forEach { c ->
+				val text = c.text.lowercase()
+				sink += dot(q, c.vector.toFloats())
+				sink += words.count { it in text }
+			}
+			@Suppress("UNUSED_VARIABLE")
+			val keep = sink
+		}
+
+		val memRows = padded.map { MemChunk(it.noteId, it.text, it.vector.toFloats()) }
+		val memMs = kotlin.system.measureTimeMillis {
+			scoreRows(q, words, memRows)
+		}
+
+		MemoryBenchResult(chunkCount = targetChunks, dbMs = dbMs, memMs = memMs)
 	}
 // end of NoteIndex
 }

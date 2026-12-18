@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.technolifestyle.yaad.MemoryBenchResult
 import com.technolifestyle.yaad.NoteIndex
 import com.technolifestyle.yaad.Probe
 import com.technolifestyle.yaad.Yaad
@@ -51,6 +52,7 @@ data class SearchTestUiState(
 	val failedBoth: List<String> = emptyList(),
 	val chunkRuns: List<ChunkRunResult> = emptyList(),
 	val winner: String? = null,
+	val memoryBench: MemoryBenchResult? = null,
 	val error: String? = null,
 )
 
@@ -119,6 +121,35 @@ class SearchTestViewModel(application: Application) : AndroidViewModel(applicati
 			} catch (e: Exception) {
 				_ui.update {
 					it.copy(running = false, status = null, error = e.message ?: "Could not run the test.")
+				}
+			}
+		}
+	}
+
+	/** Score 1,000 chunks from DB decode vs in-memory vectors. */
+	fun runMemoryBench() {
+		if (!hasEmbeddingModel(getApplication())) {
+			_ui.update { it.copy(error = "Embedding model missing. Push the .litertlm file first.") }
+			return
+		}
+		viewModelScope.launch {
+			_ui.update {
+				it.copy(running = true, error = null, status = "Benching memory vs DB (1,000 chunks)…")
+			}
+			try {
+				Yaad.init(getApplication())
+				Yaad.index.catchUp()
+				val result = Yaad.index.benchMemoryVsDb(targetChunks = 1_000)
+				_ui.update {
+					it.copy(running = false, status = null, memoryBench = result)
+				}
+			} catch (e: Exception) {
+				_ui.update {
+					it.copy(
+						running = false,
+						status = null,
+						error = e.message ?: "Memory bench failed.",
+					)
 				}
 			}
 		}
