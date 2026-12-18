@@ -1,5 +1,6 @@
 package com.technolifestyle.yaad
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.room.Room
 import androidx.work.CoroutineWorker
@@ -10,14 +11,20 @@ import androidx.work.WorkerParameters
 import com.technolifestyle.yaad.database.IndexDb
 import java.io.File
 
+@SuppressLint("StaticFieldLeak")
 object Yaad {
 	private lateinit var app: Context
 	
-	fun init(context: Context) { app = context.applicationContext }
+	fun init(context: Context) {
+		app = context.applicationContext
+	}
 	
 	val notes by lazy { openNotesDb(app).notes() }
 	val embedder by lazy {
-		Embedder(File(app.getExternalFilesDir(null), "embeddinggemma-2-text-270m.litertlm"), app.cacheDir)
+		Embedder(
+			File(app.getExternalFilesDir(null), "embeddinggemma-2-text-270m.litertlm"),
+			app.cacheDir
+		)
 	}
 	val index by lazy {
 		val db = Room.databaseBuilder(app, IndexDb::class.java, "index.db").build()
@@ -35,6 +42,8 @@ class IndexWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 
 fun indexSoon(context: Context) {
 	WorkManager.getInstance(context).enqueueUniqueWork(
-		"index", ExistingWorkPolicy.APPEND_OR_REPLACE, OneTimeWorkRequestBuilder<IndexWorker>().build()
+		"index",
+		ExistingWorkPolicy.APPEND_OR_REPLACE,
+		OneTimeWorkRequestBuilder<IndexWorker>().build()
 	)
 }
