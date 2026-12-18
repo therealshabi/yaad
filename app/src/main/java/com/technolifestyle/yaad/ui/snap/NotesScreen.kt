@@ -353,15 +353,7 @@ private fun NoteRow(
 					),
 			)
 			Spacer(Modifier.width(14.dp))
-			AsyncImage(
-				model = note.photoPath,
-				contentDescription = null,
-				contentScale = ContentScale.Crop,
-				modifier = Modifier
-					.size(58.dp)
-					.clip(RoundedCornerShape(12.dp))
-					.border(1.dp, colors.edge, RoundedCornerShape(12.dp)),
-			)
+			NoteThumb(photoPath = note.photoPath)
 			Spacer(Modifier.width(14.dp))
 			Column(modifier = Modifier.weight(1f)) {
 				Text(
@@ -382,10 +374,51 @@ private fun NoteRow(
 						style = MaterialTheme.typography.bodySmall,
 						color = colors.muted,
 					)
+				} ?: run {
+					if (note.photoPath.isNullOrBlank()) {
+						Spacer(Modifier.height(2.dp))
+						Text(
+							text = "Typed note",
+							style = MaterialTheme.typography.bodySmall,
+							color = colors.muted,
+						)
+					}
 				}
 			}
 		Spacer(Modifier.width(8.dp))
 		TagMark(tag = note.tag.ifBlank { note.kind })
+	}
+}
+
+@Composable
+private fun NoteThumb(photoPath: String?) {
+	val colors = YaadTheme.colors
+	val shape = RoundedCornerShape(12.dp)
+	if (!photoPath.isNullOrBlank()) {
+		AsyncImage(
+			model = photoPath,
+			contentDescription = null,
+			contentScale = ContentScale.Crop,
+			modifier = Modifier
+				.size(58.dp)
+				.clip(shape)
+				.border(1.dp, colors.edge, shape),
+		)
+	} else {
+		Box(
+			modifier = Modifier
+				.size(58.dp)
+				.clip(shape)
+				.background(colors.panel)
+				.border(1.dp, colors.edge, shape),
+			contentAlignment = Alignment.Center,
+		) {
+			Text(
+				text = "Aa",
+				style = MaterialTheme.typography.titleMedium,
+				color = colors.teal,
+			)
+		}
 	}
 }
 

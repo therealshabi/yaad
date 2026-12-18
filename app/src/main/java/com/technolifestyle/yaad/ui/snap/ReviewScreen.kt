@@ -136,31 +136,49 @@ fun ReviewScreen(
 
 				Spacer(Modifier.height(20.dp))
 
-				Box(
-					modifier = Modifier
-						.fillMaxWidth()
-						.height(240.dp)
-						.clip(RoundedCornerShape(22.dp))
-						.border(1.dp, colors.edge, RoundedCornerShape(22.dp))
-						.clickable { zoomOpen = true },
-				) {
-					AsyncImage(
-						model = note.photoPath,
-						contentDescription = "Photo — tap to zoom",
-						contentScale = ContentScale.Crop,
-						modifier = Modifier.fillMaxSize(),
-					)
+				if (!note.photoPath.isNullOrBlank()) {
 					Box(
 						modifier = Modifier
-							.align(Alignment.BottomStart)
-							.padding(14.dp)
-							.background(NightVoid.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-							.padding(horizontal = 10.dp, vertical = 5.dp),
+							.fillMaxWidth()
+							.height(240.dp)
+							.clip(RoundedCornerShape(22.dp))
+							.border(1.dp, colors.edge, RoundedCornerShape(22.dp))
+							.clickable { zoomOpen = true },
+					) {
+						AsyncImage(
+							model = note.photoPath,
+							contentDescription = "Photo — tap to zoom",
+							contentScale = ContentScale.Crop,
+							modifier = Modifier.fillMaxSize(),
+						)
+						Box(
+							modifier = Modifier
+								.align(Alignment.BottomStart)
+								.padding(14.dp)
+								.background(NightVoid.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+								.padding(horizontal = 10.dp, vertical = 5.dp),
+						) {
+							Text(
+								text = "Tap to zoom",
+								style = MaterialTheme.typography.labelSmall,
+								color = Color.White,
+							)
+						}
+					}
+				} else {
+					Box(
+						modifier = Modifier
+							.fillMaxWidth()
+							.height(120.dp)
+							.clip(RoundedCornerShape(22.dp))
+							.background(colors.panel)
+							.border(1.dp, colors.edge, RoundedCornerShape(22.dp)),
+						contentAlignment = Alignment.Center,
 					) {
 						Text(
-							text = "Tap to zoom",
-							style = MaterialTheme.typography.labelSmall,
-							color = Color.White,
+							text = "Typed note · no photo",
+							style = MaterialTheme.typography.bodyMedium,
+							color = colors.muted,
 						)
 					}
 				}
