@@ -42,7 +42,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
@@ -50,13 +53,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.technolifestyle.yaad.agent.BILL_GOAL
+import com.technolifestyle.yaad.database.GoalEvent
+import com.technolifestyle.yaad.database.GoalMode
+import com.technolifestyle.yaad.database.ReviewCounts
 import com.technolifestyle.yaad.tools.ApprovalGate
 import com.technolifestyle.yaad.ui.theme.YaadTheme
 import java.text.NumberFormat
 
 private val exampleGoals = listOf(
 	"Plan my week from my notes",
-	"Make sure I don't miss any bill this month",
+	BILL_GOAL,
 )
 
 @Composable
@@ -66,12 +73,18 @@ fun GoalsScreen(
 	viewModel: GoalsViewModel = viewModel(),
 ) {
 	val colors = YaadTheme.colors
-	val state by viewModel.ui.collectAsStateWithLifecycle()
+	val state = viewModel.ui.collectAsStateWithLifecycle().value
 	val pending by viewModel.gate.pending.collectAsStateWithLifecycle()
+	val counts by viewModel.reviewCounts.collectAsStateWithLifecycle(initialValue = null)
 	val listState = rememberLazyListState()
+	var showBills by rememberSaveable { mutableStateOf(false) }
 	BackHandler(enabled = pending != null) { }
 
-	LaunchedEffect(state.timeline.size, state.summary, state.stoppedWhy, pending != null) {
+	LaunchedEffect(state.timeline.size, state.summary, state.stoppedWhy, pending != null, state.running) {
+		if (state.interrupted || state.stoppedWhy != null) {
+			listState.scrollToItem(0)
+			return@LaunchedEffect
+		}
 		val last = listState.layoutInfo.totalItemsCount - 1
 		if (last >= 0) listState.animateScrollToItem(last)
 	}
@@ -100,7 +113,7 @@ fun GoalsScreen(
 			}
 		}
 
-		if (state.running && pending == null) {
+		if ((state.running || state.loading) && pending == null) {
 			Row(
 				modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
 				verticalAlignment = Alignment.CenterVertically,
@@ -111,7 +124,14 @@ fun GoalsScreen(
 					color = colors.teal,
 					strokeWidth = 2.dp,
 				)
-				Text("Working on your goal…", style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+				val status = when {
+					state.loading -> "Loading goal history…"
+					state.reviewing -> "Checking the answer…"
+					state.run?.mode == GoalMode.COMPARE -> "Comparing plans · no reminders will be set"
+					state.run?.mode == GoalMode.BILLS -> "Checking bills on this phone…"
+					else -> "Working on your goal…"
+				}
+				Text(status, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
 			}
 		}
 
@@ -123,7 +143,37 @@ fun GoalsScreen(
 			contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
 			verticalArrangement = Arrangement.spacedBy(10.dp),
 		) {
-			if (!state.running) {
+			if (state.stoppedWhy != null && state.run != null) {
+				item {
+					Column(
+						modifier = Modifier.fillMaxWidth().background(colors.cautionWash, RoundedCornerShape(16.dp)).padding(16.dp),
+						verticalArrangement = Arrangement.spacedBy(8.dp),
+					) {
+						Text(state.stoppedWhy, style = MaterialTheme.typography.titleMedium, color = colors.caution)
+						Text(state.run.goal, color = colors.brand)
+						state.changes.orEmpty().forEach { Text("✓ $it", color = colors.brand) }
+						if (state.uncertain) {
+							Text("The last action wasn't confirmed. Check it before approving it again.", color = colors.caution)
+						}
+						if (state.canResume) {
+							Text("Resume keeps completed steps. Pending changes need fresh approval.", color = colors.muted)
+						} else if (state.interrupted && state.run.mode != GoalMode.COMPARE) {
+							Text("This run has no saved checkpoint. Check previous changes before starting over.", color = colors.muted)
+						}
+						Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+							if (state.canResume) {
+								Button(
+									onClick = viewModel::resumeGoal,
+									colors = ButtonDefaults.buttonColors(containerColor = colors.teal, contentColor = colors.onTeal),
+								) { Text("Resume") }
+							}
+							OutlinedButton(onClick = viewModel::startAgain) { Text("Start over") }
+						}
+					}
+				}
+			}
+
+			if (!state.running && !state.loading) {
 				item {
 					OutlinedTextField(
 						value = state.draft,
@@ -167,6 +217,24 @@ fun GoalsScreen(
 						)
 						Spacer(Modifier.height(8.dp))
 					}
+					OutlinedButton(onClick = { showBills = !showBills }, modifier = Modifier.fillMaxWidth()) {
+						Text(if (showBills) "Hide bill options" else "Bill reminders · Kotlin vs agent")
+					}
+					if (showBills) {
+						Spacer(Modifier.height(8.dp))
+						Text(
+							"From today through month-end, at 9 AM on each due date. If 9 AM has passed today, use five minutes from now.",
+							color = colors.brand, style = MaterialTheme.typography.bodyMedium,
+						)
+						TextButton(onClick = { viewModel.start(GoalMode.BILLS) }) {
+							Text("Set reminders with Kotlin")
+						}
+						Text(
+							"Compare sends note titles, dates and kinds to Gemini. No reminders are set.",
+							color = colors.muted, style = MaterialTheme.typography.bodySmall,
+						)
+						TextButton(onClick = { viewModel.start(GoalMode.COMPARE) }) { Text("Compare plans · dry run") }
+					}
 				}
 			}
 
@@ -199,13 +267,10 @@ fun GoalsScreen(
 				item { TimelineItem(TimelineRow(error, failed = true)) }
 			}
 
-			if (!state.running && (state.summary != null || state.stoppedWhy != null || state.changes != null)) {
+			if (!state.running && state.summary != null) {
 				item {
-					val summary = state.summary
-					val body = remember(summary, state.stoppedWhy) {
-						if (summary != null) summaryMarkdown(summary) else AnnotatedString(state.stoppedWhy ?: "Stopped.")
-					}
-					ResultCard("Summary", body)
+					val body = remember(state.summary) { summaryMarkdown(state.summary) }
+					ResultCard(if (state.run?.mode == GoalMode.COMPARE) "Bill comparison" else "Summary", body)
 				}
 				item {
 					val changed = state.changes.orEmpty()
@@ -213,6 +278,9 @@ fun GoalsScreen(
 						"What really changed",
 						AnnotatedString(if (changed.isEmpty()) "Nothing was changed" else changed.joinToString("\n")),
 					)
+				}
+				state.review?.let { review ->
+					item { ReviewCard(review, counts, viewModel::rateReview) }
 				}
 				if (state.steps != null && state.tokens != null) {
 					item {
@@ -227,7 +295,32 @@ fun GoalsScreen(
 		}
 
 		pending?.let { request ->
-			ApprovalCard(request, viewModel::allow, viewModel::deny)
+			ApprovalCard(request, { request.answer.complete(true) }, { request.answer.complete(false) })
+		}
+	}
+}
+
+@Composable
+private fun ReviewCard(review: GoalEvent, counts: ReviewCounts?, rate: (Boolean) -> Unit) {
+	val colors = YaadTheme.colors
+	Column(
+		modifier = Modifier.fillMaxWidth().background(colors.frost, RoundedCornerShape(16.dp)).padding(16.dp),
+		verticalArrangement = Arrangement.spacedBy(8.dp),
+	) {
+		Text("Second opinion · ${review.tokens} tokens", style = MaterialTheme.typography.titleMedium, color = colors.brand)
+		Text(review.text.ifBlank { "No issue flagged." }, color = if (review.text.isBlank()) colors.brand else colors.caution)
+		if (review.text.isNotBlank()) {
+			Text("Was this a real issue?", color = colors.brand)
+			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				FilterChip(selected = review.confirmed == true, onClick = { rate(true) }, label = { Text("Yes") })
+				FilterChip(selected = review.confirmed == false, onClick = { rate(false) }, label = { Text("No") })
+			}
+		}
+		if (counts != null) {
+			Text(
+				"${counts.confirmed} confirmed in ${counts.reviewed} reviews · ${counts.flagged} flagged · ${counts.flagged - counts.rated} unrated",
+				style = MaterialTheme.typography.bodySmall, color = colors.muted,
+			)
 		}
 	}
 }

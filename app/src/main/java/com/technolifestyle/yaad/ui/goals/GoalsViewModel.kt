@@ -179,14 +179,6 @@ class GoalsViewModel(application: Application) : AndroidViewModel(application) {
 		start(run.mode, run.goal)
 	}
 
-	fun allow() {
-		gate.pending.value?.answer?.complete(true)
-	}
-
-	fun deny() {
-		gate.pending.value?.answer?.complete(false)
-	}
-
 	fun rateReview(real: Boolean) {
 		val review = _ui.value.review ?: return
 		viewModelScope.launch {

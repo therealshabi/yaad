@@ -26,6 +26,7 @@ import com.technolifestyle.yaad.ui.HomeScreen
 import com.technolifestyle.yaad.ui.ask.AskScreen
 import com.technolifestyle.yaad.ui.assistant.AssistantScreen
 import com.technolifestyle.yaad.ui.goals.GoalsScreen
+import com.technolifestyle.yaad.ui.goals.GoalsViewModel
 import com.technolifestyle.yaad.ui.memory.MemoryScreen
 import com.technolifestyle.yaad.ui.tasks.TasksScreen
 import com.technolifestyle.yaad.ui.meaning.MeaningLabScreen
@@ -97,12 +98,19 @@ class MainActivity : ComponentActivity() {
 		setContent {
 			YaadTheme {
 				val viewModel: SnapViewModel = viewModel()
+				val goals: GoalsViewModel = viewModel()
 				val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 				val notes by viewModel.notes.collectAsStateWithLifecycle()
 				val mapScores by viewModel.mapScores.collectAsStateWithLifecycle()
 				val mapLoading by viewModel.mapLoading.collectAsStateWithLifecycle()
 				val mapError by viewModel.mapError.collectAsStateWithLifecycle()
 				val shareUris by sharedImageUris.collectAsStateWithLifecycle()
+
+				LaunchedEffect(goals) {
+					if (shareUris.isEmpty() && goals.shouldOpenRecovery() && viewModel.uiState.value == UiState.Home) {
+						viewModel.openGoals()
+					}
+				}
 
 				BackHandler(enabled = uiState !is UiState.Home) {
 					viewModel.onBack()
@@ -209,6 +217,7 @@ class MainActivity : ComponentActivity() {
 
 						is UiState.Goals ->
 							GoalsScreen(
+								viewModel = goals,
 								onBack = viewModel::goHome,
 								onOpenMemory = { viewModel.openMemory(fromGoals = true) },
 							)
