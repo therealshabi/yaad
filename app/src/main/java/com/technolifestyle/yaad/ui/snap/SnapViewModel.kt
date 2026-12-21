@@ -38,8 +38,12 @@ sealed interface UiState {
 	data object ComparingEngines : UiState
 	data object MeaningLab : UiState
 	data object SimilarityMap : UiState
-	data object Search : UiState
+	data class Search(
+		val query: String = "",
+		val fromAsk: Boolean = false,
+	) : UiState
 	data object SearchTest : UiState
+	data object Ask : UiState
 	data class Review(
 		val note: Note,
 		val unsure: List<String>,
@@ -48,6 +52,7 @@ sealed interface UiState {
 		val tagging: Boolean = false,
 		val modelMissing: Boolean = false,
 		val duplicateOffer: Pair<Note, Float>? = null,
+		val highlightQuote: String? = null,
 	) : UiState
 
 	data class SizeReport(val results: List<SizeResult>) : UiState
@@ -91,12 +96,16 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 		loadSimilarityMap()
 	}
 
-	fun openSearch() {
-		_uiState.value = UiState.Search
+	fun openSearch(query: String = "", fromAsk: Boolean = false) {
+		_uiState.value = UiState.Search(query = query, fromAsk = fromAsk)
 	}
 
 	fun openSearchTest() {
 		_uiState.value = UiState.SearchTest
+	}
+
+	fun openAsk() {
+		_uiState.value = UiState.Ask
 	}
 
 	fun goHome() {
@@ -106,13 +115,18 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 	/** @return true if back was consumed (do not finish activity). */
 	fun onBack(): Boolean = when (val state = _uiState.value) {
 		UiState.Home -> false
-		UiState.Snap, UiState.MeaningLab, UiState.SimilarityMap, UiState.Search -> {
+		UiState.Snap, UiState.MeaningLab, UiState.SimilarityMap, UiState.Ask -> {
 			_uiState.value = UiState.Home
 			true
 		}
 
+		is UiState.Search -> {
+			_uiState.value = if (state.fromAsk) UiState.Ask else UiState.Home
+			true
+		}
+
 		UiState.SearchTest -> {
-			_uiState.value = UiState.Search
+			_uiState.value = UiState.Search()
 			true
 		}
 
@@ -191,12 +205,19 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 		}
 	}
 
-	fun openNote(note: Note, returnTo: UiState = UiState.Snap) {
+	fun openNote(note: Note, returnTo: UiState = UiState.Snap, highlightQuote: String? = null) {
 		afterReview = returnTo
-		showReview(note, unsure = emptyList())
+		showReview(note, unsure = emptyList(), highlightQuote = highlightQuote)
 	}
 
-	fun openSearchNote(note: Note) = openNote(note, returnTo = UiState.Search)
+	fun openSearchNote(note: Note) = openNote(note, returnTo = _uiState.value)
+
+	fun openAskNote(noteId: Long, quote: String) {
+		viewModelScope.launch {
+			val note = dao.byId(noteId) ?: return@launch
+			openNote(note, returnTo = UiState.Ask, highlightQuote = quote)
+		}
+	}
 
 	fun updateReview(transform: (Note) -> Note) {
 		val current = _uiState.value as? UiState.Review ?: return
@@ -269,7 +290,7 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 		_uiState.value = UiState.Snap
 	}
 
-	private fun showReview(note: Note, unsure: List<String>) {
+	private fun showReview(note: Note, unsure: List<String>, highlightQuote: String? = null) {
 		val hasModel = hasEmbeddingModel(getApplication())
 		_uiState.value = UiState.Review(
 			note = note,
@@ -278,6 +299,7 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 			tagging = hasModel && note.tag.isBlank(),
 			modelMissing = !hasModel,
 			duplicateOffer = null,
+			highlightQuote = highlightQuote,
 		)
 		refreshTagAndSimilar(note)
 	}

@@ -24,6 +24,7 @@ import com.technolifestyle.yaad.ui.theme.YaadTheme
 fun HomeScreen(
 	onOpenSnap: () -> Unit,
 	onOpenSearch: () -> Unit,
+	onOpenAsk: () -> Unit,
 	onOpenMeaningLab: () -> Unit,
 	onOpenSimilarityMap: () -> Unit,
 ) {
@@ -60,6 +61,12 @@ fun HomeScreen(
 			title = "Search",
 			subtitle = "Find notes by words, meaning, or both",
 			onClick = onOpenSearch,
+		)
+		Spacer(Modifier.height(14.dp))
+		HomeEntry(
+			title = "Ask",
+			subtitle = "Ask a question and see quotes from your notes",
+			onClick = onOpenAsk,
 		)
 		Spacer(Modifier.height(14.dp))
 		HomeEntry(

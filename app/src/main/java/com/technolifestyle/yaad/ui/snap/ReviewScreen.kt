@@ -43,7 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -68,6 +72,7 @@ fun ReviewScreen(
 	tagging: Boolean = false,
 	modelMissing: Boolean = false,
 	duplicateOffer: Pair<Note, Float>? = null,
+	highlightQuote: String? = null,
 	onNoteChange: ((Note) -> Note) -> Unit,
 	onSave: () -> Unit,
 	onDiscard: () -> Unit,
@@ -117,6 +122,10 @@ fun ReviewScreen(
 				)
 
 				Spacer(Modifier.height(12.dp))
+				if (!highlightQuote.isNullOrBlank()) {
+					HighlightedQuote(note = note, quote = highlightQuote)
+					Spacer(Modifier.height(16.dp))
+				}
 				when {
 					tagging -> Text(
 						text = "Tagging…",
@@ -598,5 +607,51 @@ fun ErrorScreen(reason: String, onDismiss: () -> Unit) {
 		) {
 			Text("OK", style = MaterialTheme.typography.labelLarge)
 		}
+	}
+}
+
+@Composable
+private fun HighlightedQuote(note: Note, quote: String) {
+	val colors = YaadTheme.colors
+	val haystack = listOf(note.title, note.date.orEmpty(), note.todos, note.text)
+		.filter { it.isNotBlank() }
+		.joinToString("\n")
+	Column(
+		modifier = Modifier
+			.fillMaxWidth()
+			.background(colors.cautionWash, RoundedCornerShape(14.dp))
+			.border(1.dp, colors.edge, RoundedCornerShape(14.dp))
+			.padding(14.dp),
+	) {
+		Text("Quote from Ask", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+		Spacer(Modifier.height(8.dp))
+		Text(
+			text = highlightQuote(haystack, quote, colors.caution.copy(alpha = 0.45f)),
+			style = MaterialTheme.typography.bodyMedium,
+			color = colors.brand,
+		)
+	}
+}
+
+private fun highlightQuote(text: String, quote: String, highlight: Color) = buildAnnotatedString {
+	val needle = quote.trim()
+	if (needle.isEmpty()) {
+		append(text)
+		return@buildAnnotatedString
+	}
+	val lower = text.lowercase()
+	val find = needle.lowercase()
+	var start = 0
+	while (true) {
+		val at = lower.indexOf(find, start)
+		if (at < 0) {
+			append(text.substring(start))
+			break
+		}
+		append(text.substring(start, at))
+		withStyle(SpanStyle(background = highlight, fontWeight = FontWeight.SemiBold)) {
+			append(text.substring(at, at + needle.length))
+		}
+		start = at + needle.length
 	}
 }

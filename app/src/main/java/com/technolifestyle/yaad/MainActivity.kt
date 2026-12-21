@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.technolifestyle.yaad.ui.HomeScreen
+import com.technolifestyle.yaad.ui.ask.AskScreen
 import com.technolifestyle.yaad.ui.meaning.MeaningLabScreen
 import com.technolifestyle.yaad.ui.meaning.SimilarityMapScreen
 import com.technolifestyle.yaad.ui.search.SearchScreen
@@ -48,6 +49,7 @@ private fun navDepth(state: UiState): Int = when (state) {
 	is UiState.MeaningLab,
 	is UiState.SimilarityMap,
 	is UiState.Search,
+	is UiState.Ask,
 	-> 1
 
 	else -> 2
@@ -65,6 +67,7 @@ private fun navKey(state: UiState): String = when (state) {
 	is UiState.SimilarityMap -> "similarity-map"
 	is UiState.Search -> "search"
 	is UiState.SearchTest -> "search-test"
+	is UiState.Ask -> "ask"
 	is UiState.Review -> "review"
 	is UiState.SizeReport -> "size-report"
 	is UiState.EngineReport -> "engine-report"
@@ -134,7 +137,8 @@ class MainActivity : ComponentActivity() {
 						is UiState.Home ->
 							HomeScreen(
 								onOpenSnap = viewModel::openSnap,
-								onOpenSearch = viewModel::openSearch,
+								onOpenSearch = { viewModel.openSearch() },
+								onOpenAsk = viewModel::openAsk,
 								onOpenMeaningLab = viewModel::openMeaningLab,
 								onOpenSimilarityMap = viewModel::openSimilarityMap,
 							)
@@ -162,13 +166,21 @@ class MainActivity : ComponentActivity() {
 
 						is UiState.Search ->
 							SearchScreen(
-								onBack = viewModel::goHome,
+								onBack = { viewModel.onBack() },
 								onOpenNote = viewModel::openSearchNote,
 								onOpenTest = viewModel::openSearchTest,
+								initialQuery = state.query,
 							)
 
 						is UiState.SearchTest ->
-							SearchTestScreen(onBack = viewModel::openSearch)
+							SearchTestScreen(onBack = { viewModel.openSearch() })
+
+						is UiState.Ask ->
+							AskScreen(
+								onBack = viewModel::goHome,
+								onOpenNote = viewModel::openAskNote,
+								onSearchInstead = { words -> viewModel.openSearch(words, fromAsk = true) },
+							)
 
 						is UiState.MeaningLab ->
 							MeaningLabScreen(onBack = viewModel::goHome)
@@ -190,6 +202,7 @@ class MainActivity : ComponentActivity() {
 								tagging = state.tagging,
 								modelMissing = state.modelMissing,
 								duplicateOffer = state.duplicateOffer,
+								highlightQuote = state.highlightQuote,
 								onNoteChange = viewModel::updateReview,
 								onSave = viewModel::save,
 								onDiscard = viewModel::discard,

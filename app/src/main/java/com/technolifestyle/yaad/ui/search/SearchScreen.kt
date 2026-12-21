@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,10 +43,14 @@ fun SearchScreen(
 	onBack: () -> Unit,
 	onOpenNote: (Note) -> Unit,
 	onOpenTest: () -> Unit,
+	initialQuery: String = "",
 	viewModel: SearchViewModel = viewModel(),
 ) {
 	val colors = YaadTheme.colors
 	val state by viewModel.ui.collectAsStateWithLifecycle()
+	LaunchedEffect(initialQuery) {
+		if (initialQuery.isNotBlank()) viewModel.onQueryChange(initialQuery)
+	}
 	val fieldColors = OutlinedTextFieldDefaults.colors(
 		focusedBorderColor = colors.teal,
 		unfocusedBorderColor = colors.edge,
