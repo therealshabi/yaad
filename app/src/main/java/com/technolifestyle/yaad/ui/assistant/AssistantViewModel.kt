@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.technolifestyle.yaad.Yaad
 import com.technolifestyle.yaad.openTasksDb
+import com.technolifestyle.yaad.tools.AddToCalendar
 import com.technolifestyle.yaad.tools.ApprovalGate
 import com.technolifestyle.yaad.tools.CreateTask
 import com.technolifestyle.yaad.tools.SearchNotes
@@ -47,29 +48,31 @@ data class AssistantUiState(
 
 class AssistantViewModel(application: Application) : AndroidViewModel(application) {
 	val gate = ApprovalGate()
-
+	
 	private val taskDao = openTasksDb(application).tasks()
 	private val setReminder = SetReminder(application)
 	private val tools: List<YaadTool> = listOf(
 		LoggedTool(SearchNotes(), "Searched notes", ::noteRan),
 		LoggedTool(CreateTask(taskDao), "Added a task", ::noteRan),
 		LoggedTool(setReminder, "Set a reminder", ::noteRan, ::rememberReminder),
+		LoggedTool(AddToCalendar(application), "Opened calendar", ::noteRan),
 	)
+	
 	val runner = ToolRunner(tools) { text -> gate.ask(text) }
-
+	
 	private val _ui = MutableStateFlow(AssistantUiState())
 	val ui: StateFlow<AssistantUiState> = _ui.asStateFlow()
-
+	
 	private var sendJob: Job? = null
 	private val prefs = application.getSharedPreferences("assistant", 0)
 	private var waitingForNotifyAnswer = false
 	private var remindersWillNotShow = false
 	private var lastReminderArgs: Map<String, JsonElement>? = null
-
+	
 	fun onDraftChange(value: String) {
 		_ui.update { it.copy(draft = value) }
 	}
-
+	
 	fun send(message: String = _ui.value.draft) {
 		val text = message.trim()
 		if (text.isEmpty() || _ui.value.sending || gate.pending.value != null) return
@@ -82,6 +85,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
 				offerNotifyPermission = false,
 			)
 		}
+		
 		sendJob = viewModelScope.launch {
 			try {
 				Yaad.index.catchUp()
@@ -107,7 +111,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
 			}
 		}
 	}
-
+	
 	fun allow() {
 		val request = gate.pending.value ?: return
 		if (request.text.startsWith("Remind you:") && shouldAskNotifications()) {
@@ -121,12 +125,12 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
 		}
 		request.answer.complete(true)
 	}
-
+	
 	fun deny() {
 		waitingForNotifyAnswer = false
 		gate.pending.value?.answer?.complete(false)
 	}
-
+	
 	fun onNotificationPermission(granted: Boolean) {
 		_ui.update { it.copy(askNotifyPermission = false) }
 		if (waitingForNotifyAnswer) {
@@ -137,7 +141,7 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
 		}
 		if (granted) retryReminder()
 	}
-
+	
 	fun requestNotifyPermission() {
 		if (notificationsGranted()) {
 			retryReminder()
@@ -145,11 +149,11 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
 		}
 		_ui.update { it.copy(askNotifyPermission = true) }
 	}
-
+	
 	fun onReturnedToAssistant() {
 		if (_ui.value.offerNotifyPermission && notificationsGranted()) retryReminder()
 	}
-
+	
 	private fun retryReminder() {
 		val args = lastReminderArgs
 		_ui.update { it.copy(offerNotifyPermission = false, sending = true) }
@@ -175,44 +179,44 @@ class AssistantViewModel(application: Application) : AndroidViewModel(applicatio
 			}
 		}
 	}
-
+	
 	private fun rememberReminder(args: Map<String, JsonElement>) {
 		lastReminderArgs = args.toMap()
 	}
-
+	
 	private fun reminderSetMessage(args: Map<String, JsonElement>): String {
 		val title = args.textOrNull("message") ?: "your reminder"
 		val at = args.textOrNull("when")
 			?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
-		val whenText = at?.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))
+		val whenText =
+			at?.format(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT))
 		return if (whenText != null) {
 			"Reminder set for $whenText: $title. You can view it in Tasks."
 		} else {
 			"Reminder set: $title. You can view it in Tasks."
 		}
 	}
-
+	
 	private fun shouldAskNotifications(): Boolean {
 		if (Build.VERSION.SDK_INT < 33) return false
 		if (notificationsGranted()) return false
 		return !prefs.getBoolean(PREF_ASKED_NOTIFY, false)
 	}
-
+	
 	private fun notificationsDenied(): Boolean {
-		if (Build.VERSION.SDK_INT < 33) return false
-		return !notificationsGranted()
+		return Build.VERSION.SDK_INT >= 33 && !notificationsGranted()
 	}
-
+	
 	private fun notificationsGranted(): Boolean =
-		ContextCompat.checkSelfPermission(
+		Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ContextCompat.checkSelfPermission(
 			getApplication(),
 			Manifest.permission.POST_NOTIFICATIONS,
 		) == PackageManager.PERMISSION_GRANTED
-
+	
 	private fun noteRan(label: String) {
 		_ui.update { it.copy(lines = it.lines + ChatLine.Ran(label)) }
 	}
-
+	
 	private companion object {
 		const val PREF_ASKED_NOTIFY = "asked_notify"
 		const val NOTIFY_DENIED = "Reminders won't show until notifications are allowed."
