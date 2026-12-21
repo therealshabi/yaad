@@ -46,6 +46,8 @@ sealed interface UiState {
 	data object Ask : UiState
 	data object Assistant : UiState
 	data class Tasks(val fromAssistant: Boolean = false) : UiState
+	data object Goals : UiState
+	data class Memory(val fromGoals: Boolean = false) : UiState
 	data class Review(
 		val note: Note,
 		val unsure: List<String>,
@@ -118,6 +120,14 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 		_uiState.value = UiState.Tasks(fromAssistant = fromAssistant)
 	}
 
+	fun openGoals() {
+		_uiState.value = UiState.Goals
+	}
+
+	fun openMemory(fromGoals: Boolean = false) {
+		_uiState.value = UiState.Memory(fromGoals = fromGoals)
+	}
+
 	fun goHome() {
 		_uiState.value = UiState.Home
 	}
@@ -125,13 +135,18 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 	/** @return true if back was consumed (do not finish activity). */
 	fun onBack(): Boolean = when (val state = _uiState.value) {
 		UiState.Home -> false
-		UiState.Snap, UiState.MeaningLab, UiState.SimilarityMap, UiState.Ask, UiState.Assistant -> {
+		UiState.Snap, UiState.MeaningLab, UiState.SimilarityMap, UiState.Ask, UiState.Assistant, UiState.Goals -> {
 			_uiState.value = UiState.Home
 			true
 		}
 
 		is UiState.Tasks -> {
 			_uiState.value = if (state.fromAssistant) UiState.Assistant else UiState.Home
+			true
+		}
+
+		is UiState.Memory -> {
+			_uiState.value = if (state.fromGoals) UiState.Goals else UiState.Home
 			true
 		}
 

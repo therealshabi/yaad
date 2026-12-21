@@ -29,6 +29,8 @@ fun HomeScreen(
 	onOpenAsk: () -> Unit,
 	onOpenAssistant: () -> Unit,
 	onOpenTasks: () -> Unit,
+	onOpenGoals: () -> Unit,
+	onOpenMemory: () -> Unit,
 	onOpenMeaningLab: () -> Unit,
 	onOpenSimilarityMap: () -> Unit,
 ) {
@@ -84,6 +86,18 @@ fun HomeScreen(
 			title = "Tasks",
 			subtitle = "See tasks, and cancel reminders",
 			onClick = onOpenTasks,
+		)
+		Spacer(Modifier.height(14.dp))
+		HomeEntry(
+			title = "Goals",
+			subtitle = "Give a goal, watch the plan, approve changes",
+			onClick = onOpenGoals,
+		)
+		Spacer(Modifier.height(14.dp))
+		HomeEntry(
+			title = "Memory",
+			subtitle = "See and forget facts the agent remembers",
+			onClick = onOpenMemory,
 		)
 		Spacer(Modifier.height(14.dp))
 		HomeEntry(
