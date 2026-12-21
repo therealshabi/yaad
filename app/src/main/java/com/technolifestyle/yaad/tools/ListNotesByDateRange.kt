@@ -39,6 +39,7 @@ class ListNotesByDateRange(
 			putJsonArray("results") {
 				for ((id, kind, title, text, date, amount, todos) in notes) addJsonObject {
 					put("date", date)
+					put("kind", kind)
 					put("title", title)
 					put("text", text)
 					amount?.let { put("amount", it) }

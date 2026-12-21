@@ -50,37 +50,33 @@ class SetReminder(private val context: Context) : YaadTool {
 			LocalDateTime.parse(args.text("when"))
 		}.getOrNull() ?: throw ToolError("when must look like 2026-12-18T09:00")
 		
-		val wait = Duration.between(LocalDateTime.now(), at)
-		if (wait.isNegative) throw ToolError("$at is in the past. It is now ${LocalDateTime.now()}.")
-		
-		if (wait.toDays() > 366) throw ToolError(
-			"$at is more than a year away.Check the date with the user ."
-		)
-		
-		val workName = "reminder $at $message"
-		val request = OneTimeWorkRequestBuilder<ReminderWorker>().setInitialDelay(
-			wait.toMillis(),
-			TimeUnit.MILLISECONDS
-		).setInputData(
-			workDataOf(
-				"message" to message,
-				"workName" to workName,
-			),
-		).build()
-		
-		// Same reminder twice = same name = replace the old schedule.
-		WorkManager.getInstance(context)
-			.enqueueUniqueWork(workName, ExistingWorkPolicy.REPLACE, request)
-			.await()
-		openTasksDb(context).reminders().upsert(
-			Reminder(message = message, at = at.toString(), workName = workName),
-		)
-		
+		scheduleReminder(context, message, at)
 		return buildJsonObject {
 			put("status", "set")
 			put("when", at.toString())
 		}
 	}
+}
+
+internal fun reminderWorkName(message: String, at: LocalDateTime) = "reminder $at $message"
+
+/** Call only after approval. Shared by the agent tool and the model-free bill workflow. */
+internal suspend fun scheduleReminder(context: Context, message: String, at: LocalDateTime) {
+	val wait = Duration.between(LocalDateTime.now(), at)
+	if (wait.isNegative) throw ToolError("$at is in the past. It is now ${LocalDateTime.now()}.")
+	if (wait.toDays() > 366) throw ToolError("$at is more than a year away. Check the date with the user.")
+
+	val workName = reminderWorkName(message, at)
+	val request = OneTimeWorkRequestBuilder<ReminderWorker>()
+		.setInitialDelay(wait.toMillis(), TimeUnit.MILLISECONDS)
+		.setInputData(workDataOf("message" to message, "workName" to workName))
+		.build()
+	WorkManager.getInstance(context)
+		.enqueueUniqueWork(workName, ExistingWorkPolicy.REPLACE, request)
+		.await()
+	openTasksDb(context).reminders().upsert(
+		Reminder(message = message, at = at.toString(), workName = workName),
+	)
 }
 
 class ReminderWorker(context: Context, params: WorkerParameters) :
