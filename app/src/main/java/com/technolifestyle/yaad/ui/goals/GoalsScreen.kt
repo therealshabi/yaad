@@ -366,7 +366,7 @@ private fun ResultCard(title: String, body: AnnotatedString) {
 }
 
 @Composable
-private fun ApprovalCard(
+internal fun ApprovalCard(
 	request: ApprovalGate.Request,
 	onAllow: () -> Unit,
 	onDeny: () -> Unit,

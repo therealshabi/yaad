@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.technolifestyle.yaad.ui.HomeScreen
+import com.technolifestyle.yaad.ui.MainLayout
 import com.technolifestyle.yaad.ui.ask.AskScreen
 import com.technolifestyle.yaad.ui.assistant.AssistantScreen
 import com.technolifestyle.yaad.ui.goals.GoalsScreen
@@ -41,7 +42,7 @@ import com.technolifestyle.yaad.ui.snap.SizeReportScreen
 import com.technolifestyle.yaad.ui.snap.SnapViewModel
 import com.technolifestyle.yaad.ui.snap.UiState
 import com.technolifestyle.yaad.ui.snap.UnreadableScreen
-import com.technolifestyle.yaad.ui.theme.YaadAtmosphere
+import com.technolifestyle.yaad.ui.talk.TalkScreen
 import com.technolifestyle.yaad.ui.theme.YaadTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -58,6 +59,7 @@ private fun navDepth(state: UiState): Int = when (state) {
 	is UiState.Assistant,
 	is UiState.Tasks,
 	is UiState.Goals,
+	is UiState.Talk,
 	is UiState.Memory,
 	-> 1
 
@@ -80,6 +82,7 @@ private fun navKey(state: UiState): String = when (state) {
 	is UiState.Assistant -> "assistant"
 	is UiState.Tasks -> "tasks"
 	is UiState.Goals -> "goals"
+	is UiState.Talk -> "talk"
 	is UiState.Memory -> "memory"
 	is UiState.Review -> "review"
 	is UiState.SizeReport -> "size-report"
@@ -100,6 +103,7 @@ class MainActivity : ComponentActivity() {
 				val viewModel: SnapViewModel = viewModel()
 				val goals: GoalsViewModel = viewModel()
 				val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+				val goalApproval by goals.gate.pending.collectAsStateWithLifecycle()
 				val notes by viewModel.notes.collectAsStateWithLifecycle()
 				val mapScores by viewModel.mapScores.collectAsStateWithLifecycle()
 				val mapLoading by viewModel.mapLoading.collectAsStateWithLifecycle()
@@ -126,7 +130,7 @@ class MainActivity : ComponentActivity() {
 					}
 				}
 
-				YaadAtmosphere {
+				MainLayout(uiState, viewModel, awaitingGoalApproval = goalApproval != null) {
 					AnimatedContent(
 						targetState = uiState,
 						modifier = Modifier.fillMaxSize(),
@@ -221,6 +225,8 @@ class MainActivity : ComponentActivity() {
 								onBack = viewModel::goHome,
 								onOpenMemory = { viewModel.openMemory(fromGoals = true) },
 							)
+
+						UiState.Talk -> TalkScreen(onBack = viewModel::goHome)
 
 						is UiState.Memory ->
 							MemoryScreen(onBack = { viewModel.onBack() })

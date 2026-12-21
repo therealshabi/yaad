@@ -47,6 +47,7 @@ sealed interface UiState {
 	data object Assistant : UiState
 	data class Tasks(val fromAssistant: Boolean = false) : UiState
 	data object Goals : UiState
+	data object Talk : UiState
 	data class Memory(val fromGoals: Boolean = false) : UiState
 	data class Review(
 		val note: Note,
@@ -124,6 +125,10 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 		_uiState.value = UiState.Goals
 	}
 
+	fun openTalk() {
+		_uiState.value = UiState.Talk
+	}
+
 	fun openMemory(fromGoals: Boolean = false) {
 		_uiState.value = UiState.Memory(fromGoals = fromGoals)
 	}
@@ -135,7 +140,8 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 	/** @return true if back was consumed (do not finish activity). */
 	fun onBack(): Boolean = when (val state = _uiState.value) {
 		UiState.Home -> false
-		UiState.Snap, UiState.MeaningLab, UiState.SimilarityMap, UiState.Ask, UiState.Assistant, UiState.Goals -> {
+		UiState.Snap, UiState.MeaningLab, UiState.SimilarityMap, UiState.Ask, UiState.Assistant,
+		UiState.Goals, UiState.Talk -> {
 			_uiState.value = UiState.Home
 			true
 		}
