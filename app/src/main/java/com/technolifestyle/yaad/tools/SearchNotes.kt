@@ -1,0 +1,45 @@
+package com.technolifestyle.yaad.tools
+
+import com.google.firebase.ai.type.FunctionDeclaration
+import com.google.firebase.ai.type.Schema
+import com.technolifestyle.yaad.gather
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+
+class SearchNotes : YaadTool {
+	override val name = "searchNotes"
+	override val changesThings = false
+	override val declaration = FunctionDeclaration(
+		name,
+		"Search the user's saved notes by meaning. Use it for any question about bills, invites," + "dates, plans or anything the user may have saved. Returns up to 5 matching pieces.",
+		mapOf(
+			"query" to Schema.string(
+				"What to look for, for example : electricity bill due date"
+			)
+		),
+	)
+	
+	override fun describe(args: Map<String, JsonElement>) =
+		"Search notes for \"${args.textOrNull("query")}\""
+	
+	override suspend fun run(args: Map<String, JsonElement>): JsonObject {
+		val sources = gather(args.text("query"))
+		return buildJsonObject {
+			putJsonArray("results") {
+				sources.forEach { s ->
+					addJsonObject {
+						put("title", s.note.title)
+						put("date", s.note.date)
+						put("text", s.text)
+					}
+				}
+			}
+			
+			if (sources.isEmpty()) put("message", "No matching notes.")
+		}
+	}
+}
