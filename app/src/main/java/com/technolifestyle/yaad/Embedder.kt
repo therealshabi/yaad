@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import kotlin.math.sqrt
 
@@ -447,7 +448,7 @@ suspend fun gather(question: String): List<Source> =
 	Yaad.index.search(question, k = 5)
 		.filter { it.cosine >= MIN_SCORE || it.words >= 2 }
 		.mapNotNull { hit -> Yaad.notes.byId(hit.noteId)?.let { it to hit.text } }
-		.mapIndexed { i, [note, text] -> Source(i + 1, note, text) }
+		.mapIndexed { i, (note, text) -> Source(i + 1, note, text) }
 
 
 fun buildPrompt(question: String, sources: List<Source>): String = buildString {
@@ -497,4 +498,40 @@ val notesModel by lazy {
 				responseSchema = answerSchema
 			},
 		)
+}
+
+data class Citation(val source: Source, val quote: String)
+
+sealed interface NotesAnswer {
+	data class Grounded(val text: String, val citations: List<Citation>) : NotesAnswer
+	data class NotInNotes(val why: String) : NotesAnswer
+}
+
+private fun String.plain() = lowercase().replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
+
+fun checkAnswer(json: String, sources: List<Source>): NotesAnswer {
+	val obj = JSONObject(json)
+	if (!obj.getBoolean("found")) return NotesAnswer.NotInNotes("Your notes don't answer this.")
+	val list = obj.getJSONArray("citations")
+	val real = List(list.length()) { list.getJSONObject(it) }.mapNotNull { c ->
+		val source = sources.find { it.number == c.getInt("source") } ?: return@mapNotNull null
+		val quote = c.getString("quote")
+		val inSource = quote.plain().let { it.isNotEmpty() && it in "${source.note.title} ${source.note.date} ${source.text}".plain() }
+		if (inSource) Citation(source, quote) else null
+	}
+	
+	return if (real.isEmpty()) NotesAnswer.NotInNotes("The answer had no source I could check.")
+	else NotesAnswer.Grounded(obj.getString("answer"), real)
+}
+
+suspend fun askNotes(
+	question: String,
+	onProgress: (stage: String, sourcesSent: Int) -> Unit = { _, _ -> },
+): NotesAnswer {
+	onProgress("Searching your notes…", 0)
+	val sources = gather(question)
+	if (sources.isEmpty()) return NotesAnswer.NotInNotes("No note is close to this question.")
+	onProgress("Reading ${sources.size} notes…", sources.size)
+	val reply = notesModel.generateContent(buildPrompt(question, sources))
+	return checkAnswer(reply.text.orEmpty(), sources)
 }
