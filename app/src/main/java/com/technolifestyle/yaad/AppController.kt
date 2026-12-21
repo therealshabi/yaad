@@ -7,6 +7,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.google.firebase.Firebase
 import com.google.firebase.initialize
+import com.technolifestyle.yaad.database.GoalsDb
 import com.technolifestyle.yaad.database.NotesDb
 import com.technolifestyle.yaad.database.TasksDb
 import java.io.File
@@ -14,6 +15,13 @@ import java.io.File
 class AppController : Application() {
 	@Volatile
 	private var embedder: Embedder? = null
+
+	val goalsDb by lazy {
+		val path = File(noBackupFilesDir, "goals.db").absolutePath
+		Room.databaseBuilder(this, GoalsDb::class.java, path)
+			.addMigrations(GoalsDb.MIGRATION_1_2)
+			.build()
+	}
 	
 	val notesDb: NotesDb by lazy {
 		Room.databaseBuilder(this, NotesDb::class.java, "notes.db")
