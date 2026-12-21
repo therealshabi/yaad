@@ -24,6 +24,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.technolifestyle.yaad.ui.HomeScreen
 import com.technolifestyle.yaad.ui.ask.AskScreen
+import com.technolifestyle.yaad.ui.assistant.AssistantScreen
+import com.technolifestyle.yaad.ui.tasks.TasksScreen
 import com.technolifestyle.yaad.ui.meaning.MeaningLabScreen
 import com.technolifestyle.yaad.ui.meaning.SimilarityMapScreen
 import com.technolifestyle.yaad.ui.search.SearchScreen
@@ -50,6 +52,8 @@ private fun navDepth(state: UiState): Int = when (state) {
 	is UiState.SimilarityMap,
 	is UiState.Search,
 	is UiState.Ask,
+	is UiState.Assistant,
+	is UiState.Tasks,
 	-> 1
 
 	else -> 2
@@ -68,6 +72,8 @@ private fun navKey(state: UiState): String = when (state) {
 	is UiState.Search -> "search"
 	is UiState.SearchTest -> "search-test"
 	is UiState.Ask -> "ask"
+	is UiState.Assistant -> "assistant"
+	is UiState.Tasks -> "tasks"
 	is UiState.Review -> "review"
 	is UiState.SizeReport -> "size-report"
 	is UiState.EngineReport -> "engine-report"
@@ -139,6 +145,8 @@ class MainActivity : ComponentActivity() {
 								onOpenSnap = viewModel::openSnap,
 								onOpenSearch = { viewModel.openSearch() },
 								onOpenAsk = viewModel::openAsk,
+								onOpenAssistant = viewModel::openAssistant,
+								onOpenTasks = { viewModel.openTasks() },
 								onOpenMeaningLab = viewModel::openMeaningLab,
 								onOpenSimilarityMap = viewModel::openSimilarityMap,
 							)
@@ -181,6 +189,15 @@ class MainActivity : ComponentActivity() {
 								onOpenNote = viewModel::openAskNote,
 								onSearchInstead = { words -> viewModel.openSearch(words, fromAsk = true) },
 							)
+
+						is UiState.Assistant ->
+							AssistantScreen(
+								onBack = viewModel::goHome,
+								onOpenTasks = { viewModel.openTasks(fromAssistant = true) },
+							)
+
+						is UiState.Tasks ->
+							TasksScreen(onBack = { viewModel.onBack() })
 
 						is UiState.MeaningLab ->
 							MeaningLabScreen(onBack = viewModel::goHome)

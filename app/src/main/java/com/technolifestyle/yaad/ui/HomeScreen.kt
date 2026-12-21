@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +27,8 @@ fun HomeScreen(
 	onOpenSnap: () -> Unit,
 	onOpenSearch: () -> Unit,
 	onOpenAsk: () -> Unit,
+	onOpenAssistant: () -> Unit,
+	onOpenTasks: () -> Unit,
 	onOpenMeaningLab: () -> Unit,
 	onOpenSimilarityMap: () -> Unit,
 ) {
@@ -34,6 +38,7 @@ fun HomeScreen(
 			.fillMaxSize()
 			.statusBarsPadding()
 			.navigationBarsPadding()
+			.verticalScroll(rememberScrollState())
 			.padding(24.dp),
 		verticalArrangement = Arrangement.Center,
 	) {
@@ -67,6 +72,18 @@ fun HomeScreen(
 			title = "Ask",
 			subtitle = "Ask a question and see quotes from your notes",
 			onClick = onOpenAsk,
+		)
+		Spacer(Modifier.height(14.dp))
+		HomeEntry(
+			title = "Assistant",
+			subtitle = "Chat, add tasks, and set reminders with approval",
+			onClick = onOpenAssistant,
+		)
+		Spacer(Modifier.height(14.dp))
+		HomeEntry(
+			title = "Tasks",
+			subtitle = "See tasks, and cancel reminders",
+			onClick = onOpenTasks,
 		)
 		Spacer(Modifier.height(14.dp))
 		HomeEntry(

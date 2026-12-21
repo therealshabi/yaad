@@ -44,6 +44,8 @@ sealed interface UiState {
 	) : UiState
 	data object SearchTest : UiState
 	data object Ask : UiState
+	data object Assistant : UiState
+	data class Tasks(val fromAssistant: Boolean = false) : UiState
 	data class Review(
 		val note: Note,
 		val unsure: List<String>,
@@ -108,6 +110,14 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 		_uiState.value = UiState.Ask
 	}
 
+	fun openAssistant() {
+		_uiState.value = UiState.Assistant
+	}
+
+	fun openTasks(fromAssistant: Boolean = false) {
+		_uiState.value = UiState.Tasks(fromAssistant = fromAssistant)
+	}
+
 	fun goHome() {
 		_uiState.value = UiState.Home
 	}
@@ -115,8 +125,13 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 	/** @return true if back was consumed (do not finish activity). */
 	fun onBack(): Boolean = when (val state = _uiState.value) {
 		UiState.Home -> false
-		UiState.Snap, UiState.MeaningLab, UiState.SimilarityMap, UiState.Ask -> {
+		UiState.Snap, UiState.MeaningLab, UiState.SimilarityMap, UiState.Ask, UiState.Assistant -> {
 			_uiState.value = UiState.Home
+			true
+		}
+
+		is UiState.Tasks -> {
+			_uiState.value = if (state.fromAssistant) UiState.Assistant else UiState.Home
 			true
 		}
 
