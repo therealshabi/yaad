@@ -54,9 +54,11 @@ dependencies {
 	implementation(libs.androidx.lifecycle.runtime.compose)
 	implementation(libs.androidx.lifecycle.viewmodel.compose)
 	implementation(libs.coil.compose)
+	implementation(libs.commonmark)
 	implementation(libs.mlkit.text.recognition)
 	implementation(libs.kotlinx.coroutines.play.services)
 	testImplementation(libs.junit)
+	testImplementation(libs.kotlinx.coroutines.test) // check Maven/Gradle for latest release
 	androidTestImplementation(platform(libs.androidx.compose.bom))
 	androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 	androidTestImplementation(libs.androidx.espresso.core)
