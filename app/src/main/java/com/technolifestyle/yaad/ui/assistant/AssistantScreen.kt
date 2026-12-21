@@ -65,6 +65,7 @@ private val examplePrompts = listOf(
 	"What bills do I have?",
 	"Add a task to call the plumber",
 	"Remind me to pay the rent tomorrow at 9",
+	"Add a task to buy a gift and remind me on Friday at 6",
 )
 
 @Composable
