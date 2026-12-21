@@ -75,6 +75,38 @@ class GoalPlanningTest {
 	}
 
 	@Test
+	fun billPlanAcceptsToolNamesAndTracksEachReminderSeparately() = runTest {
+		var plan = emptyList<PlanStep>()
+		val tool = MakePlan(listOf("listNotesByDateRange", "setReminder")) { plan = it }
+		val steps = buildJsonArray {
+			add("listNotesByDateRange")
+			add("setReminder")
+			add("setReminder")
+		}
+		tool.run(mapOf("steps" to steps))
+		assertEquals(listOf("listNotesByDateRange", "setReminder", "setReminder", null), plan.map { it.tool })
+		assertEquals("Set a reminder", plan[1].label)
+		plan = plan.after(Step.Result("setReminder", true, "{}"))
+		assertEquals(listOf(false, true, false, false), plan.map { it.completed })
+	}
+
+	@Test
+	fun encodedPlanItemsWorkButUnknownToolsCannotReplaceThePlan() = runTest {
+		var plan = emptyList<PlanStep>()
+		val tool = MakePlan(listOf("setReminder")) { plan = it }
+		val runner = ToolRunner(listOf(tool)) { throw AssertionError("Planning must not request approval") }
+		suspend fun submit(value: String) = runner.run(
+			FunctionCallPart("makePlan", mapOf("steps" to buildJsonArray { add(value) }))
+		)
+		assertTrue("error" !in submit("""{"action":"setReminder","label":"Remind me about electricity"}"""))
+		assertEquals("Remind me about electricity", plan.first().label)
+		val original = plan
+		assertTrue("error" in submit("answer"))
+		assertTrue("error" in submit("Pay the electricity bill"))
+		assertEquals(original, plan)
+	}
+
+	@Test
 	fun onlyNonEmptyFinalTextCompletesTheSummary() {
 		val plan = listOf(PlanStep("Present summary", tool = null))
 		assertEquals(plan, plan.after(Step.Result("answer", true, "{}")))

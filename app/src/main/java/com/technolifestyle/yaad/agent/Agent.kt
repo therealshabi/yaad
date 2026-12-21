@@ -15,7 +15,7 @@ import com.technolifestyle.yaad.tools.SetReminder
 import com.technolifestyle.yaad.tools.ToolError
 import com.technolifestyle.yaad.tools.ToolRunner
 import com.technolifestyle.yaad.tools.YaadTool
-import com.technolifestyle.yaad.tools.text
+import com.technolifestyle.yaad.tools.textOrNull
 import com.technolifestyle.yaad.tools.toolModel
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -111,22 +111,18 @@ class Agent(
 // The final summary is delivered as text, so its checklist row has no tool.
 data class PlanStep(val label: String, val tool: String?, val completed: Boolean = false)
 
-class MakePlan(private val toolNames: List<String>, private val onPlan: (List<PlanStep>) -> Unit) : YaadTool {
+class MakePlan(private val toolNames: List<String>, private val onPlan: (List<PlanStep>) -> Unit) :
+	YaadTool {
 	override val name = "makePlan"
 	override val changesThings = false
 	override val declaration = FunctionDeclaration(
 		name,
-		"Plan only the tool calls needed, with short, user-friendly labels. " +
-			"The app adds the final summary to the checklist automatically.",
+		"List the tool names you plan to call, in order. Do not include descriptions or a final response. " +
+			"The app supplies checklist labels and the summary step.",
 		mapOf(
 			"steps" to Schema.array(
-				Schema.obj(
-					mapOf(
-						"label" to Schema.string("What the user will see"),
-						"action" to Schema.enumeration(toolNames),
-					),
-				),
-				"1 to 4 tool calls in execution order",
+				Schema.enumeration(toolNames),
+				"1 to 4 tool names in execution order. Repeat a name for separate calls.",
 			),
 		),
 	)
@@ -134,13 +130,20 @@ class MakePlan(private val toolNames: List<String>, private val onPlan: (List<Pl
 	override fun describe(args: Map<String, JsonElement>) = "Show the plan"
 
 	override suspend fun run(args: Map<String, JsonElement>): JsonObject {
-		val steps = (args["steps"] as? JsonArray).orEmpty().map { element ->
-			val item = element as? JsonObject ?: throw ToolError("Give each step a label and action.")
-			val action = item.text("action")
-			if (action !in toolNames) throw ToolError("Unknown plan action: $action")
-			PlanStep(item.text("label"), action)
+		val entries = (args["steps"] as? JsonArray).orEmpty()
+		if (entries.size !in 1..4) throw ToolError("Give 1 to 4 tool names in steps.")
+		val steps = entries.map { element ->
+			// Also accept the previous {label, action} format, including JSON encoded as a string.
+			val raw = (element as? JsonPrimitive)?.contentOrNull?.trim()
+			val item = element as? JsonObject ?: raw?.takeIf { it.startsWith('{') }?.let {
+				runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull()
+			}
+			val action = item?.textOrNull("action") ?: raw
+			if (action == null || action !in toolNames) {
+				throw ToolError("Use only these tool names in steps: ${toolNames.joinToString()}.")
+			}
+			PlanStep(item?.textOrNull("label") ?: labelFor(action), action)
 		}
-		if (steps.size !in 1..4) throw ToolError("Give 1 to 4 tool calls.")
 		onPlan(steps + PlanStep("Present summary", tool = null))
 		return buildJsonObject { put("status", "shown") }
 	}
@@ -207,3 +210,13 @@ fun agentRules(memory: Memory) = """
     What you remember about the user:
     ${memory.facts().joinToString("; ").ifEmpty { "nothing yet" }}
 """.trimIndent()
+	private fun labelFor(action: String) = when (action) {
+		"listNotesByDateRange" -> "Find notes in the date range"
+		"searchNotes" -> "Search notes"
+		"listTasks" -> "Check open tasks"
+		"createTask" -> "Add a task"
+		"setReminder" -> "Set a reminder"
+		"previewReminder" -> "Preview a reminder"
+		"remember" -> "Save a memory"
+		else -> action
+	}
