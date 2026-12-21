@@ -17,6 +17,7 @@ object Yaad {
 	
 	fun init(context: Context) {
 		app = context.applicationContext
+		YaadAppContext.set(app)
 	}
 	
 	val notes by lazy { openNotesDb(app).notes() }
