@@ -39,6 +39,9 @@ interface NoteDao {
 	@Query("SELECT * FROM notes")
 	suspend fun list(): List<Note>
 
+	@Query("SELECT * FROM notes WHERE date BETWEEN :startDate AND :endDate ORDER BY date, id")
+	suspend fun inDateRange(startDate: String, endDate: String): List<Note>
+
 	@Query("SELECT * FROM notes WHERE id = :id")
 	suspend fun byId(id: Long): Note?
 }
