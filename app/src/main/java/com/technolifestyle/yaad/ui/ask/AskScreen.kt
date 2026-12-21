@@ -36,6 +36,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.technolifestyle.yaad.AskCompareResult
+import com.technolifestyle.yaad.AskModeScore
 import com.technolifestyle.yaad.Citation
 import com.technolifestyle.yaad.NotesAnswer
 import com.technolifestyle.yaad.ui.theme.YaadTheme
@@ -100,6 +102,27 @@ fun AskScreen(
 			}
 		}
 
+		Row(
+			modifier = Modifier
+				.fillMaxWidth()
+				.padding(horizontal = 20.dp),
+			horizontalArrangement = Arrangement.spacedBy(8.dp),
+		) {
+			FilterChip(
+				selected = state.offline,
+				onClick = { viewModel.setOffline(!state.offline) },
+				enabled = !working && state.localReady,
+				label = { Text(if (state.localReady) "On this phone" else "On this phone · no Gemma") },
+			)
+			FilterChip(
+				selected = false,
+				onClick = viewModel::compareModes,
+				enabled = !working,
+				label = { Text("RAG vs all notes") },
+			)
+		}
+		Spacer(Modifier.height(8.dp))
+
 		LazyColumn(
 			modifier = Modifier
 				.weight(1f)
@@ -138,6 +161,10 @@ fun AskScreen(
 						}
 					}
 				}
+			}
+
+			state.compare?.let { result ->
+				item { CompareCard(result) }
 			}
 
 			items(state.history, key = { it.question + it.answer.hashCode() }) { turn ->
@@ -217,6 +244,13 @@ private fun AskTurnBlock(
 	val colors = YaadTheme.colors
 	Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 		Text(turn.question, style = MaterialTheme.typography.titleMedium, color = colors.brand)
+		if (turn.searchedAs != turn.question) {
+			Text(
+				"Searched as: ${turn.searchedAs}",
+				style = MaterialTheme.typography.bodySmall,
+				color = colors.muted,
+			)
+		}
 		when (val answer = turn.answer) {
 			is NotesAnswer.Grounded -> GroundedCard(answer, onOpenNote)
 			is NotesAnswer.NotInNotes -> NotInNotesCard(answer, turn.question, onSearchInstead)
@@ -224,7 +258,7 @@ private fun AskTurnBlock(
 		
 		if (turn.sourcesSent > 0) {
 			Text(
-				"${turn.sourcesSent} pieces of your notes were sent to Gemini.",
+				"${turn.sourcesSent} pieces of your notes were sent to ${if (turn.offline) "Gemma" else "Gemini"}.",
 				style = MaterialTheme.typography.bodySmall,
 				color = colors.muted,
 			)
@@ -312,4 +346,46 @@ private fun NotInNotesCard(
 			Text("Search instead", style = MaterialTheme.typography.labelLarge)
 		}
 	}
+}
+
+@Composable
+private fun CompareCard(result: AskCompareResult) {
+	val colors = YaadTheme.colors
+	Column(
+		modifier = Modifier
+			.fillMaxWidth()
+			.background(colors.frost, RoundedCornerShape(14.dp))
+			.border(1.dp, colors.edge, RoundedCornerShape(14.dp))
+			.padding(14.dp),
+		verticalArrangement = Arrangement.spacedBy(8.dp),
+	) {
+		Text("RAG vs all notes", style = MaterialTheme.typography.titleSmall, color = colors.brand)
+		ModeScoreLine(result.rag)
+		ModeScoreLine(result.everything)
+		if (result.offlineFollowed != null && result.offlineTotal != null) {
+			Text(
+				"Gemma followed the answer rules: ${result.offlineFollowed} of ${result.offlineTotal}",
+				style = MaterialTheme.typography.bodyMedium,
+				color = colors.brand,
+			)
+		}
+		val winner = when {
+			result.rag.right > result.everything.right -> "RAG got more right."
+			result.everything.right > result.rag.right -> "All notes got more right."
+			result.rag.tokens < result.everything.tokens -> "Same accuracy. RAG used fewer tokens."
+			result.everything.tokens < result.rag.tokens -> "Same accuracy. All notes used fewer tokens."
+			else -> "Same accuracy and similar cost on this set."
+		}
+		Text(winner, style = MaterialTheme.typography.bodySmall, color = colors.muted)
+	}
+}
+
+@Composable
+private fun ModeScoreLine(score: AskModeScore) {
+	val colors = YaadTheme.colors
+	Text(
+		"${score.name}: ${score.right} of ${score.total} · ${score.tokens} tokens · ${score.ms} ms",
+		style = MaterialTheme.typography.bodyMedium,
+		color = colors.brand,
+	)
 }
