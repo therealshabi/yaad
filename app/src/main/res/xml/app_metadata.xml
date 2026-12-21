@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppFunctionAppMetadata xmlns:appfn="http://schemas.android.com/apk/androidx.appfunctions"
+	appfn:displayDescription="@string/appfunctions_display"
+	appfn:instructions="Yaad stores the user's notes. Call searchNotes to look up bills, dates, plans, or other saved text. Only search is offered. Do not ask Yaad to create tasks, set reminders, or change notes through AppFunctions." />

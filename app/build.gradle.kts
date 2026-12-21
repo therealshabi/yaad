@@ -70,6 +70,8 @@ dependencies {
 	debugImplementation(libs.firebase.appcheck.debug)
 	implementation(libs.androidx.room.ktx)
 	ksp(libs.androidx.room.compiler)
+	implementation(libs.androidx.appfunctions)
+	ksp(libs.androidx.appfunctions.compiler)
 	
 	implementation(libs.litertlm.android) // or newer
 	
