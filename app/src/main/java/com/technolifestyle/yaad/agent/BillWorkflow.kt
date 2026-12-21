@@ -32,3 +32,67 @@ internal fun billPlan(notes: List<Note>, now: LocalDateTime): List<BillReminder>
 		BillReminder("Pay ${note.title.trim()}", at)
 	}.distinct().sortedBy { it.at }
 }
+
+internal fun billWorkflow(
+	now: LocalDateTime,
+	load: suspend () -> List<Note>,
+	alreadyScheduled: suspend (BillReminder) -> Boolean,
+	gate: ApprovalGate,
+	checkpoint: GoalCheckpoint? = null,
+	schedule: suspend (BillReminder) -> Unit,
+): Flow<Step> = flow {
+	val previous = checkpoint?.results.orEmpty()
+	val changes = checkpoint?.changes.orEmpty().toMutableList()
+	val plan = if (previous.isEmpty()) {
+		if (checkpoint == null) emit(Step.TurnStarted(1))
+		if (checkpoint?.inFlight != true) emit(Step.Calling("findBills", "{}"))
+		val planned = billPlan(load(), now)
+		val snapshot = JsonArray(planned.map { it.args() })
+		emit(Step.Result("findBills", true, snapshot.toString()))
+		planned
+	} else {
+		require(previous.first().tool == "findBills")
+		Json.parseToJsonElement(previous.first().text).jsonArray.map {
+			BillReminder(it.jsonObject.getValue("message").jsonPrimitive.content,
+				LocalDateTime.parse(it.jsonObject.getValue("when").jsonPrimitive.content))
+		}
+	}
+	val processed = previous.drop(1)
+	var existing = processed.count { it.ok && it.change == null }
+	for ((index, reminder) in plan.withIndex()) {
+		if (index < processed.size) {
+			if (processed[index].ok && !alreadyScheduled(reminder)) {
+				emit(Step.Notice("No longer scheduled: ${reminder.description}. Not repeated."))
+			}
+			continue
+		}
+		if (checkpoint?.turns != index + 2) emit(Step.TurnStarted(index + 2))
+		if (checkpoint?.turns != index + 2 || !checkpoint.inFlight) {
+			emit(Step.Calling("setReminder", reminder.args().toString(), write = true))
+		}
+		val result = try {
+			when {
+				alreadyScheduled(reminder) -> {
+					existing++
+					Step.Result("setReminder", true, """{"status":"already exists"}""")
+				}
+				!gate.ask("Set reminder: ${reminder.description}?") ->
+					Step.Result("setReminder", false, "Reminder declined.")
+				else -> {
+					schedule(reminder)
+					val change = "Reminder: ${reminder.description}"
+					changes += change
+					Step.Result("setReminder", true, """{"status":"set"}""", change)
+				}
+			}
+		} catch (e: CancellationException) {
+			throw e
+		} catch (e: Exception) {
+			Step.Result("setReminder", false, e.message ?: "Could not schedule this reminder.")
+		}
+		emit(result)
+	}
+	val summary = if (plan.isEmpty()) "No dated bills due from today through the end of this month."
+	else "${changes.size} scheduled · $existing already scheduled · ${plan.size - existing - changes.size} declined or failed"
+	emit(Step.Answer(summary, changes, 1 + plan.size, 0))
+}

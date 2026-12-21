@@ -1,6 +1,7 @@
 package com.technolifestyle.yaad.agent
 
 import android.content.Context
+import com.google.firebase.ai.type.FunctionCallPart
 import com.google.firebase.ai.type.FunctionDeclaration
 import com.google.firebase.ai.type.FunctionResponsePart
 import com.google.firebase.ai.type.Schema
@@ -19,14 +20,27 @@ import com.technolifestyle.yaad.tools.textOrNull
 import com.technolifestyle.yaad.tools.toolModel
 import java.time.DayOfWeek
 import java.time.LocalDate
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.*
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.milliseconds
 
 sealed interface Step {
-	data class Calling(val tool: String, val args: String) : Step
-	data class Result(val tool: String, val ok: Boolean, val text: String) : Step
+	data class TurnStarted(val number: Int, val reviewing: Boolean = false) : Step
+	data class ModelReply(val turn: Turn) : Step
+	data class Notice(val text: String) : Step
+	data class Calling(val tool: String, val args: String, val write: Boolean = false) : Step
+	data class Result(
+		val tool: String,
+		val ok: Boolean,
+		val text: String,
+		val change: String? = null
+	) : Step
+
+	data class Review(val issue: String, val tokens: Int, val error: String? = null) : Step
 	data class Answer(
 		val text: String,
 		val changes: List<String>,
@@ -34,7 +48,7 @@ sealed interface Step {
 		val tokens: Int
 	) : Step
 
-	data class Stopped(val why: String, val changes: List<String>) : Step
+	data class Stopped(val why: String, val changes: List<String>, val tokens: Int = 0, val retryable: Boolean = false) : Step
 }
 
 class Agent(
@@ -42,69 +56,151 @@ class Agent(
 	private val runner: ToolRunner,
 	private val maxSteps: Int = 8,
 	private val maxTokens: Int = 40_000,
+	private val reviewer: GoalReviewer? = null,
+	private val exists: suspend (FunctionCallPart) -> Boolean = { false },
 ) {
-	fun run(goal: String): Flow<Step> = flow {
-		val changes = mutableListOf<String>()     // what really happened, kept by code
-		val seen = HashMap<String, Int>()         // the same call again and again = stuck
-		var tokens = 0
-		var message = content { text(goal) }
+	fun run(goal: String): Flow<Step> = run(goal, null)
 
-		for (step in 1..maxSteps) {
+	internal fun run(goal: String, checkpoint: GoalCheckpoint?): Flow<Step> = flow {
+		val completed = checkpoint?.results.orEmpty().toMutableList()
+		val changes = checkpoint?.changes.orEmpty().toMutableList()
+		val seen = mutableMapOf<Pair<String, JsonObject>, Int>()
+		val priorResults = mutableMapOf<Pair<String, JsonObject>, JsonObject>()
+		var tokens = checkpoint?.tokens ?: 0
+		var turns = checkpoint?.turns ?: 0
+		val missing = mutableListOf<String>()
+
+		fun key(call: FunctionCallPart) = call.name to JsonObject(call.args)
+		fun remember(call: FunctionCallPart, result: Step.Result) {
+			val count = seen.getOrDefault(key(call), 0) + 1
+			if (result.change != null) seen.clear()
+			seen[key(call)] = count
+		}
+
+		if (checkpoint != null) {
+			require(completed.size <= checkpoint.calls.size) { "Incomplete saved tool history" }
+			for ((index, result) in completed.withIndex()) {
+				val call = checkpoint.calls[index]
+				require(result.tool == call.name) { "Saved result does not match the tool" }
+				remember(call, result)
+				if (runner.tools.any { it.name == call.name && it.changesThings }) {
+					priorResults[key(call)] = when {
+						!result.ok -> Json.parseToJsonElement(result.text).jsonObject
+						exists(call) -> alreadyExists
+						else -> {
+							val description = result.change ?: call.name
+							missing += description
+							emit(Step.Notice("No longer present: $description. It won't be repeated."))
+							buildJsonObject { put("error", "No longer present. Do not repeat this action.") }
+						}
+					}
+				} else if (result.ok && call.name in setOf("makePlan", "listNotesByDateRange", "searchNotes")) {
+					priorResults[key(call)] = Json.parseToJsonElement(result.text).jsonObject
+				}
+			}
+			val finalTurn = checkpoint.replies.lastOrNull()?.takeIf { it.calls.isEmpty() }
+			if (finalTurn != null) {
+				finish(goal, finalTurn.text.orEmpty(), changes, turns, tokens, checkpoint.review)
+				return@flow
+			}
+		}
+
+		// An app can close between two calls returned together. Drain the saved batch
+		// before asking the model for another turn, even if a call was awaiting approval.
+		suspend fun execute(calls: List<FunctionCallPart>, inFlight: Boolean): List<FunctionResponsePart>? {
+			val responses = mutableListOf<FunctionResponsePart>()
+			for ((index, call) in calls.withIndex()) {
+				val times = seen.getOrDefault(key(call), 0) + 1
+				if (times > 2) {
+					emit(Step.Stopped("Stuck: called ${call.name} $times times with the same input", changes, tokens))
+					return null
+				}
+				val tool = runner.tools.find { it.name == call.name }
+				val write = tool?.changesThings == true
+				if (index != 0 || !inFlight) {
+					emit(Step.Calling(call.name, JsonObject(call.args).toString(), write))
+				}
+				val result = priorResults[key(call)] ?: when {
+					checkpoint != null && write && exists(call) -> alreadyExists
+					else -> runner.run(call)
+				}
+				val ok = "error" !in result
+				val change = if (ok && result["status"] != JsonPrimitive("already exists") && tool?.changesThings == true)
+					tool.describe(call.args) else null
+				if (change != null) changes += change
+				val outcome = Step.Result(call.name, ok, result.toString(), change)
+				remember(call, outcome)
+				if (checkpoint != null && write) priorResults[key(call)] = if (ok) alreadyExists else result
+				completed += outcome
+				emit(outcome)
+				responses += FunctionResponsePart(call.name, result, call.id)
+			}
+			return responses
+		}
+
+		if (tokens >= maxTokens) {
+			emit(Step.Stopped("Token limit reached ($tokens)", changes, tokens))
+			return@flow
+		}
+		if (checkpoint != null) {
+			execute(checkpoint.calls.drop(completed.size), checkpoint.inFlight) ?: return@flow
+		}
+		var message = content {
+			text(checkpoint?.continuation(goal, completed, missing) ?: goal)
+		}
+		while (turns < maxSteps) {
+			emit(Step.TurnStarted(++turns))
 			val turn = try {
 				brain.send(message)
 			} catch (e: CancellationException) {
 				throw e
 			} catch (e: Exception) {
-				emit(Step.Stopped("Couldn't reach the model: ${e.message}", changes))
+				emit(Step.Stopped("Couldn't reach the model: ${e.message}", changes, tokens, retryable = turns < maxSteps))
 				return@flow
 			}
 
 			tokens += turn.tokens
-
+			emit(Step.ModelReply(turn))
 			if (turn.calls.isEmpty()) {
-				emit(Step.Answer(turn.text.orEmpty(), changes, step, tokens))
+				finish(goal, turn.text.orEmpty(), changes, turns, tokens)
 				return@flow
 			}
 
-			if (tokens > maxTokens) {
-				emit(Step.Stopped("Token limit reached ($tokens)", changes))
+			if (tokens >= maxTokens) {
+				emit(Step.Stopped("Token limit reached ($tokens)", changes, tokens))
 				return@flow
 			}
-
-			val results = turn.calls.map { call ->
-				val key = "${call.name} ${call.args}"
-				val times = (seen[key] ?: 0) + 1
-				seen[key] = times
-				if (times > 2) {
-					emit(
-						Step.Stopped(
-							"Stuck: called ${call.name} $times times with the same input",
-							changes
-						)
-					)
-					return@flow
-				}
-
-				emit(Step.Calling(call.name, JsonObject(call.args).toString()))
-
-				val result = runner.run(call)
-				val ok = "error" !in result
-				val tool = runner.tools.find { it.name == call.name }
-				val already = result["status"] == JsonPrimitive("already exists")
-				if (ok && !already && tool?.changesThings == true) {
-					changes += tool.describe(call.args)
-					seen.clear() // something changed, so looking again is fine
-					seen[key] = times
-				}
-
-				emit(Step.Result(call.name, ok, result.toString()))
-				FunctionResponsePart(call.name, result, call.id)
-			}
-
+			val results = execute(turn.calls, false) ?: return@flow
 			message = content { results.forEach { part(it) } }
 		}
+		emit(Step.Stopped("Stopped after $maxSteps steps", changes, tokens))
+	}
 
-		emit(Step.Stopped("Stopped after $maxSteps steps", changes))
+	private val alreadyExists = buildJsonObject { put("status", "already exists") }
+
+	private suspend fun FlowCollector<Step>.finish(
+		goal: String, draft: String, changes: List<String>, turns: Int, tokens: Int, savedReview: Step.Review? = null,
+	) {
+		var count = turns
+		var total = tokens
+		if (reviewer != null && savedReview == null) {
+			val review = if (tokens >= maxTokens || turns >= maxSteps) {
+				Step.Review("", 0, "Review skipped: run limit reached.")
+			} else {
+				emit(Step.TurnStarted(++count, reviewing = true))
+				try {
+					withTimeoutOrNull(30_000L.milliseconds) { reviewer.check(goal, changes.toList(), draft) }
+						?: Step.Review("", 0, "Review timed out.")
+				} catch (e: CancellationException) {
+					throw e
+				} catch (e: Exception) {
+					Step.Review("", 0, "Review failed: ${e.message ?: "model unavailable"}")
+				}
+			}
+			total += review.tokens
+			emit(review)
+		}
+		emit(Step.Answer(draft, changes, count, total))
 	}
 }
 
@@ -147,6 +243,17 @@ class MakePlan(private val toolNames: List<String>, private val onPlan: (List<Pl
 		onPlan(steps + PlanStep("Present summary", tool = null))
 		return buildJsonObject { put("status", "shown") }
 	}
+
+	private fun labelFor(action: String) = when (action) {
+		"listNotesByDateRange" -> "Find notes in the date range"
+		"searchNotes" -> "Search notes"
+		"listTasks" -> "Check open tasks"
+		"createTask" -> "Add a task"
+		"setReminder" -> "Set a reminder"
+		"previewReminder" -> "Preview a reminder"
+		"remember" -> "Save a memory"
+		else -> action
+	}
 }
 
 class ListTasks(private val tasks: TaskDao) : YaadTool {
@@ -169,7 +276,13 @@ class ListTasks(private val tasks: TaskDao) : YaadTool {
 	}
 }
 
-fun newAgent(context: Context, tasks: TaskDao, memory: Memory, gate: ApprovalGate, onPlan: (List<PlanStep>) -> Unit): Agent {
+fun newAgent(
+	context: Context,
+	tasks: TaskDao,
+	memory: Memory,
+	gate: ApprovalGate,
+	onPlan: (List<PlanStep>) -> Unit
+): Agent {
 	val actions = listOf(
 		ListNotesByDateRange(Yaad.notes::inDateRange),
 		SearchNotes { Yaad.index.catchUp() }, ListTasks(tasks),
@@ -178,7 +291,8 @@ fun newAgent(context: Context, tasks: TaskDao, memory: Memory, gate: ApprovalGat
 	val tools = listOf(MakePlan(actions.map { it.name }, onPlan)) + actions
 
 	val chat = toolModel(tools, agentRules(memory)).startChat()
-	return Agent(GeminiBrain(chat), ToolRunner(tools, gate::ask))
+	return Agent(GeminiBrain(chat), ToolRunner(tools, gate::ask), reviewer = GeminiReviewer,
+		exists = { call -> changeExists(context, tasks, memory, call) })
 }
 
 internal fun planningRules(today: LocalDate): String {
@@ -198,7 +312,8 @@ internal fun planningRules(today: LocalDate): String {
 
 fun agentRules(memory: Memory) = """
     Work towards the user's goal in small steps:
-    1. If it needs more than one step, call makePlan first.
+    1. If it needs more than one step, call makePlan first. When continuing from a checkpoint,
+       keep the existing plan and use the saved tool results. Never repeat a completed or refused write.
     2. Look things up before you act. Act on facts from the notes, not guesses.
     3. If a tool returns an error, read it and fix the input, or tell the user. Don't repeat the same call.
     4. After you add tasks, call listTasks and check they are right.
@@ -210,13 +325,3 @@ fun agentRules(memory: Memory) = """
     What you remember about the user:
     ${memory.facts().joinToString("; ").ifEmpty { "nothing yet" }}
 """.trimIndent()
-	private fun labelFor(action: String) = when (action) {
-		"listNotesByDateRange" -> "Find notes in the date range"
-		"searchNotes" -> "Search notes"
-		"listTasks" -> "Check open tasks"
-		"createTask" -> "Add a task"
-		"setReminder" -> "Set a reminder"
-		"previewReminder" -> "Preview a reminder"
-		"remember" -> "Save a memory"
-		else -> action
-	}

@@ -3,6 +3,7 @@ package com.technolifestyle.yaad
 import com.google.firebase.ai.type.FunctionCallPart
 import com.google.firebase.ai.type.FunctionDeclaration
 import com.technolifestyle.yaad.agent.Agent
+import com.technolifestyle.yaad.agent.GoalReviewer
 import com.technolifestyle.yaad.agent.Step
 import com.technolifestyle.yaad.agent.Turn
 import com.technolifestyle.yaad.tools.ToolRunner
@@ -38,6 +39,26 @@ private fun agent(turns: List<Turn>, allow: Boolean = true, maxSteps: Int = 8): 
 }
 
 class FakeAgentTest {
+	@Test
+	fun reviewerSeesOnlyConfirmedWritesBeforeAnswer() = runTest {
+		val turns = listOf(
+			Turn(null, listOf(call("write"), call("denied")), 40),
+			Turn("Both done", emptyList(), 60),
+		).iterator()
+		val runner = ToolRunner(listOf(Fake("write", true, ok), Fake("denied", true, ok))) { it == "do write" }
+		val reviewer = GoalReviewer { goal, changes, draft ->
+			assertEquals("Do both", goal)
+			assertEquals(listOf("do write"), changes)
+			assertEquals("Both done", draft)
+			Step.Review("Only one change was made.", 20)
+		}
+		val steps = Agent({ turns.next() }, runner, reviewer = reviewer).run("Do both").toList()
+		assertTrue(steps[steps.lastIndex - 1] is Step.Review)
+		val answer = steps.last() as Step.Answer
+		assertEquals(120, answer.tokens)
+		assertEquals(3, answer.steps)
+	}
+
 	
 	@Test
 	fun finishesAndReportsRealChanges() = runTest {
