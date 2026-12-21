@@ -3,9 +3,12 @@ package com.technolifestyle.yaad
 import android.app.Application
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.google.firebase.Firebase
 import com.google.firebase.initialize
 import com.technolifestyle.yaad.database.NotesDb
+import com.technolifestyle.yaad.database.TasksDb
 import java.io.File
 
 class AppController : Application() {
@@ -14,6 +17,13 @@ class AppController : Application() {
 	
 	val notesDb: NotesDb by lazy {
 		Room.databaseBuilder(this, NotesDb::class.java, "notes.db")
+			.fallbackToDestructiveMigration(false)
+			.build()
+	}
+
+	val tasksDb: TasksDb by lazy {
+		Room.databaseBuilder(this, TasksDb::class.java, "tasks.db")
+			.addMigrations(TASKS_MIGRATION_1_2)
 			.fallbackToDestructiveMigration(false)
 			.build()
 	}
@@ -50,8 +60,29 @@ class AppController : Application() {
 fun openNotesDb(context: Context): NotesDb =
 	(context.applicationContext as AppController).notesDb
 
+fun openTasksDb(context: Context): TasksDb =
+	(context.applicationContext as AppController).tasksDb
+
 fun openEmbedder(context: Context): Embedder? =
 	(context.applicationContext as AppController).openEmbedder()
 
 fun hasEmbeddingModel(context: Context): Boolean =
 	(context.applicationContext as AppController).hasEmbeddingModel()
+
+private val TASKS_MIGRATION_1_2 = object : Migration(1, 2) {
+	override fun migrate(db: SupportSQLiteDatabase) {
+		db.execSQL(
+			"""
+			CREATE TABLE IF NOT EXISTS reminders (
+				id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+				message TEXT NOT NULL,
+				`at` TEXT NOT NULL,
+				workName TEXT NOT NULL
+			)
+			""".trimIndent(),
+		)
+		db.execSQL(
+			"CREATE UNIQUE INDEX IF NOT EXISTS index_reminders_workName ON reminders(workName)",
+		)
+	}
+}
