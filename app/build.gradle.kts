@@ -13,6 +13,14 @@ android {
 		}
 	}
 	
+	buildFeatures { buildConfig = true }
+	defaultConfig {
+		val server = providers.gradleProperty("QUICKSTART_SERVER_URL").getOrElse("")
+		buildConfigField("String", "QUICKSTART_SERVER_URL", "\"$server\"")
+	}
+	
+	packaging { jniLibs.pickFirsts += "**/libaosl.so" } // two Agora libraries share it
+	
 	defaultConfig {
 		applicationId = "com.technolifestyle.yaad"
 		minSdk = 28
@@ -65,7 +73,7 @@ dependencies {
 	androidTestImplementation(libs.androidx.junit)
 	debugImplementation(libs.androidx.compose.ui.test.manifest)
 	debugImplementation(libs.androidx.compose.ui.tooling)
-
+	
 	implementation(platform(libs.firebase.bom))
 	implementation(libs.google.firebase.ai)
 	implementation(libs.firebase.appcheck.playintegrity)
@@ -80,4 +88,12 @@ dependencies {
 	implementation(libs.androidx.work.runtime.ktx) // or newer
 	
 	implementation(libs.kotlinx.serialization.json)
+	
+	implementation(libs.full.sdk)
+	implementation(libs.rtm.sdk.lite)
+	implementation(libs.retrofit)
+	implementation(libs.converter.gson)
+	implementation(libs.okhttp)
+	implementation(libs.androidx.lifecycle.runtime.compose.v2100)
+	implementation(libs.androidx.lifecycle.viewmodel.compose.v2100)
 }
