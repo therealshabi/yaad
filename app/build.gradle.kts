@@ -74,4 +74,6 @@ dependencies {
 	implementation(libs.litertlm.android) // or newer
 	
 	implementation(libs.androidx.work.runtime.ktx) // or newer
+	
+	implementation(libs.kotlinx.serialization.json)
 }
