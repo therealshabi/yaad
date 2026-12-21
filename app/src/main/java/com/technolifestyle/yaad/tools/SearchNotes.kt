@@ -10,7 +10,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-class SearchNotes : YaadTool {
+class SearchNotes(private val prepareIndex: suspend () -> Unit = {}) : YaadTool {
 	override val name = "searchNotes"
 	override val changesThings = false
 	override val declaration = FunctionDeclaration(
@@ -27,7 +27,9 @@ class SearchNotes : YaadTool {
 		"Search notes for \"${args.textOrNull("query")}\""
 	
 	override suspend fun run(args: Map<String, JsonElement>): JsonObject {
-		val sources = gather(args.text("query"))
+		val query = args.text("query")
+		prepareIndex()
+		val sources = gather(query)
 		return buildJsonObject {
 			putJsonArray("results") {
 				sources.forEach { s ->
