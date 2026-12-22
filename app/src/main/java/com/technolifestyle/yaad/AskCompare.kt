@@ -1,6 +1,7 @@
 package com.technolifestyle.yaad
 
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 data class AskProbe(
 	val question: String,
@@ -53,7 +54,7 @@ suspend fun compareRagVsAll(
 ): AskCompareResult {
 	Yaad.index.catchUp()
 	val rag = scoreMode("RAG", AskScope.Rag, offline = false, onProgress)
-	delay(4_500)
+	delay(4_500.milliseconds)
 	val everything = scoreMode("All notes", AskScope.AllNotes, offline = false, onProgress)
 	var followed: Int? = null
 	if (offlineToo) {
@@ -64,6 +65,7 @@ suspend fun compareRagVsAll(
 			val run = runAsk(probe.question, scope = AskScope.Rag, offline = true)
 			if (run.followedRules == true) ok++
 		}
+		
 		followed = ok
 	}
 	return AskCompareResult(
