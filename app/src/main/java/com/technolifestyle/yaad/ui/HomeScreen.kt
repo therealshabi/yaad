@@ -33,6 +33,7 @@ fun HomeScreen(
 	onOpenMemory: () -> Unit,
 	onOpenMeaningLab: () -> Unit,
 	onOpenSimilarityMap: () -> Unit,
+	onOpenExam: (() -> Unit)? = null,
 ) {
 	val colors = YaadTheme.colors
 	Column(
@@ -111,6 +112,14 @@ fun HomeScreen(
 			subtitle = "See clusters in a 10×10 score grid",
 			onClick = onOpenSimilarityMap,
 		)
+		if (onOpenExam != null) {
+			Spacer(Modifier.height(14.dp))
+			HomeEntry(
+				title = "Exam",
+				subtitle = "Grade answers on a fixed notebook",
+				onClick = onOpenExam,
+			)
+		}
 	}
 }
 

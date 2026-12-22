@@ -25,6 +25,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.technolifestyle.yaad.ui.HomeScreen
 import com.technolifestyle.yaad.ui.MainLayout
 import com.technolifestyle.yaad.ui.ask.AskScreen
+import com.technolifestyle.yaad.ui.exam.ExamScreen
 import com.technolifestyle.yaad.ui.assistant.AssistantScreen
 import com.technolifestyle.yaad.ui.goals.GoalsScreen
 import com.technolifestyle.yaad.ui.goals.GoalsViewModel
@@ -61,6 +62,7 @@ private fun navDepth(state: UiState): Int = when (state) {
 	is UiState.Goals,
 	is UiState.Talk,
 	is UiState.Memory,
+	is UiState.Exam,
 	-> 1
 
 	else -> 2
@@ -84,6 +86,7 @@ private fun navKey(state: UiState): String = when (state) {
 	is UiState.Goals -> "goals"
 	is UiState.Talk -> "talk"
 	is UiState.Memory -> "memory"
+	is UiState.Exam -> "exam"
 	is UiState.Review -> "review"
 	is UiState.SizeReport -> "size-report"
 	is UiState.EngineReport -> "engine-report"
@@ -169,6 +172,7 @@ class MainActivity : ComponentActivity() {
 								onOpenMemory = { viewModel.openMemory() },
 								onOpenMeaningLab = viewModel::openMeaningLab,
 								onOpenSimilarityMap = viewModel::openSimilarityMap,
+								onOpenExam = if (BuildConfig.DEBUG) viewModel::openExam else null,
 							)
 
 						is UiState.Snap,
@@ -230,6 +234,9 @@ class MainActivity : ComponentActivity() {
 
 						is UiState.Memory ->
 							MemoryScreen(onBack = { viewModel.onBack() })
+
+						is UiState.Exam ->
+							ExamScreen(onBack = viewModel::goHome)
 
 						is UiState.MeaningLab ->
 							MeaningLabScreen(onBack = viewModel::goHome)
