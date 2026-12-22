@@ -2,6 +2,7 @@ package com.technolifestyle.yaad.tools
 
 import com.google.firebase.ai.type.FunctionDeclaration
 import com.google.firebase.ai.type.Schema
+import com.technolifestyle.yaad.Source
 import com.technolifestyle.yaad.gather
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -10,7 +11,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-class SearchNotes(private val prepareIndex: suspend () -> Unit = {}) : YaadTool {
+class SearchNotes(
+	private val find: suspend (String) -> List<Source> = { gather(it) },
+	private val prepareIndex: suspend () -> Unit = {},
+) : YaadTool {
 	override val name = "searchNotes"
 	override val changesThings = false
 	override val declaration = FunctionDeclaration(
@@ -29,7 +33,7 @@ class SearchNotes(private val prepareIndex: suspend () -> Unit = {}) : YaadTool 
 	override suspend fun run(args: Map<String, JsonElement>): JsonObject {
 		val query = args.text("query")
 		prepareIndex()
-		val sources = gather(query)
+		val sources = find(query)
 		return buildJsonObject {
 			putJsonArray("results") {
 				sources.forEach { s ->
