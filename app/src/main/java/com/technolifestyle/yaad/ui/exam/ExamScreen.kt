@@ -152,14 +152,35 @@ fun ExamScreen(
 		) {
 			Text("Run the exam", style = MaterialTheme.typography.labelLarge)
 		}
+		Spacer(Modifier.height(4.dp))
+		TextButton(
+			onClick = viewModel::runThreeTimes,
+			enabled = !state.running && !state.modelMissing,
+		) {
+			Text("Run three times", color = colors.teal)
+		}
+		TextButton(
+			onClick = viewModel::compareAskModels,
+			enabled = !state.running && !state.modelMissing && !state.offline,
+		) {
+			Text("Lite vs 3.8-flash", color = colors.teal)
+		}
+		TextButton(
+			onClick = viewModel::runAgent,
+			enabled = !state.running && !state.modelMissing,
+		) {
+			Text("Exam the agent", color = colors.teal)
+		}
 
 		if (state.running) {
 			Spacer(Modifier.height(16.dp))
 			Text(
-				text = if (state.question == 0) {
-					"Starting…"
-				} else {
-					"Question ${state.question} of ${state.total}"
+				text = buildString {
+					if (state.phase.isNotBlank()) append(state.phase).append(" · ")
+					append(
+						if (state.question == 0) "Starting…"
+						else "Question ${state.question} of ${state.total}",
+					)
 				},
 				style = MaterialTheme.typography.titleMedium,
 				color = colors.brand,
@@ -181,6 +202,85 @@ fun ExamScreen(
 		state.error?.let { message ->
 			Spacer(Modifier.height(16.dp))
 			Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+		}
+
+		state.flakes?.let { weak ->
+			Spacer(Modifier.height(24.dp))
+			Text(
+				"Pass sometimes, fail sometimes",
+				style = MaterialTheme.typography.titleMedium,
+				color = if (weak.isEmpty()) colors.brand else colors.caution,
+			)
+			Spacer(Modifier.height(8.dp))
+			if (weak.isEmpty()) {
+				Text(
+					"None flipped across three runs.",
+					style = MaterialTheme.typography.bodyMedium,
+					color = colors.muted,
+				)
+			} else {
+				weak.forEach { question ->
+					Text(
+						question,
+						style = MaterialTheme.typography.bodyMedium,
+						color = colors.brand,
+						modifier = Modifier.padding(vertical = 4.dp),
+					)
+				}
+			}
+		}
+
+		if (state.models.isNotEmpty()) {
+			Spacer(Modifier.height(24.dp))
+			Text("Lite vs 3.8-flash", style = MaterialTheme.typography.titleMedium, color = colors.brand)
+			Spacer(Modifier.height(8.dp))
+			state.models.forEach { score ->
+				Text(
+					score.line(),
+					style = MaterialTheme.typography.bodyMedium,
+					color = colors.brand,
+					modifier = Modifier.padding(vertical = 4.dp),
+				)
+			}
+		}
+
+		state.agentScore?.let { (score, total) ->
+			Spacer(Modifier.height(24.dp))
+			Text(
+				"Agent $score / $total",
+				style = MaterialTheme.typography.titleMedium,
+				color = colors.brand,
+			)
+			Spacer(Modifier.height(4.dp))
+			Text(
+				"Graded the tool changes, not the summary.",
+				style = MaterialTheme.typography.bodySmall,
+				color = colors.muted,
+			)
+		}
+
+		if (state.agentFailed.isNotEmpty()) {
+			Spacer(Modifier.height(12.dp))
+			state.agentFailed.forEach { graded ->
+				Column(
+					modifier = Modifier
+						.fillMaxWidth()
+						.background(colors.frost, RoundedCornerShape(16.dp))
+						.border(1.dp, colors.edge, RoundedCornerShape(16.dp))
+						.padding(14.dp),
+				) {
+					Text(graded.case.goal, style = MaterialTheme.typography.titleSmall, color = colors.brand)
+					Spacer(Modifier.height(6.dp))
+					Text(graded.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+					if (graded.changes.isNotEmpty()) {
+						Spacer(Modifier.height(6.dp))
+						graded.changes.forEach { change ->
+							Text(change, style = MaterialTheme.typography.bodySmall, color = colors.teal)
+						}
+					}
+				}
+				Spacer(Modifier.height(10.dp))
+			}
 		}
 
 		if (state.regressions.isNotEmpty()) {
@@ -246,7 +346,8 @@ private fun ReportCardBlock(card: ReportCard) {
 		)
 		Spacer(Modifier.height(4.dp))
 		Text(
-			text = "${card.label} · median ${card.medianMs} ms",
+			text = "${card.label} · median ${card.medianMs} ms" +
+				if (card.tokens > 0) " · ${card.tokens} tokens" else "",
 			style = MaterialTheme.typography.bodySmall,
 			color = colors.muted,
 		)

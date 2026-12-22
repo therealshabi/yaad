@@ -6,11 +6,16 @@ import androidx.lifecycle.viewModelScope
 import com.technolifestyle.yaad.Yaad
 import com.technolifestyle.yaad.evals.ExamHistory
 import com.technolifestyle.yaad.evals.ExamRun
+import com.technolifestyle.yaad.evals.GoalGraded
 import com.technolifestyle.yaad.evals.Graded
+import com.technolifestyle.yaad.evals.ModelScore
 import com.technolifestyle.yaad.evals.ReportCard
+import com.technolifestyle.yaad.evals.compareModels
 import com.technolifestyle.yaad.evals.examCases
 import com.technolifestyle.yaad.evals.regressions
+import com.technolifestyle.yaad.evals.runAgentExam
 import com.technolifestyle.yaad.evals.runExam
+import com.technolifestyle.yaad.evals.runExamTimes
 import com.technolifestyle.yaad.hasEmbeddingModel
 import com.technolifestyle.yaad.hasLocalAskModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +40,11 @@ data class ExamUiState(
 	val modelMissing: Boolean = false,
 	val offline: Boolean = false,
 	val localReady: Boolean = false,
+	val phase: String = "",
+	val flakes: List<String>? = null,
+	val models: List<ModelScore> = emptyList(),
+	val agentScore: Pair<Int, Int>? = null,
+	val agentFailed: List<GoalGraded> = emptyList(),
 )
 
 class ExamViewModel(application: Application) : AndroidViewModel(application) {
@@ -63,51 +73,116 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
 	}
 
 	fun run() {
+		val label = _ui.value.label.trim().ifEmpty { "baseline" }
+		val offline = _ui.value.offline
+		launchExam {
+			val before = history.lastPassed()
+			val [card, results] = runExam(
+				label,
+				Yaad.embedder,
+				getApplication<Application>().filesDir,
+				onProgress = ::progress,
+				offline = offline,
+			)
+			_ui.update {
+				it.copy(
+					running = false,
+					phase = "",
+					card = card,
+					failed = card.failed,
+					regressions = regressions(before, results),
+					history = history.runs(),
+				)
+			}
+		}
+	}
+
+	fun runThreeTimes() = launchExam {
+		val offline = _ui.value.offline
+		val (cards, weak) = runExamTimes(
+			Yaad.embedder,
+			getApplication<Application>().filesDir,
+			onProgress = ::progress,
+			onPhase = { phase -> _ui.update { it.copy(phase = phase) } },
+			offline = offline,
+		)
+		_ui.update {
+			it.copy(
+				running = false,
+				phase = "",
+				card = cards.lastOrNull(),
+				failed = cards.lastOrNull()?.failed.orEmpty(),
+				flakes = weak,
+				history = history.runs(),
+			)
+		}
+	}
+
+	fun compareAskModels() = launchExam {
+		val offline = _ui.value.offline
+		val scores = compareModels(
+			Yaad.embedder,
+			getApplication<Application>().filesDir,
+			onProgress = ::progress,
+			onPhase = { phase -> _ui.update { it.copy(phase = phase) } },
+			offline = offline,
+		)
+		_ui.update {
+			it.copy(
+				running = false,
+				phase = "",
+				models = scores,
+				history = history.runs(),
+			)
+		}
+	}
+
+	fun runAgent() = launchExam {
+		val results = runAgentExam(Yaad.embedder, onProgress = ::progress)
+		_ui.update {
+			it.copy(
+				running = false,
+				phase = "",
+				agentScore = results.count { it.passed } to results.size,
+				agentFailed = results.filterNot { it.passed },
+			)
+		}
+	}
+
+	private fun progress(q: Int, n: Int) = _ui.update { it.copy(question = q, total = n) }
+
+	private fun launchExam(block: suspend () -> Unit) {
 		if (_ui.value.running) return
 		val app = getApplication<Application>()
 		if (!hasEmbeddingModel(app)) {
 			_ui.update { it.copy(modelMissing = true, error = null) }
 			return
 		}
-		val label = _ui.value.label.trim().ifEmpty { "baseline" }
-		val offline = _ui.value.offline
-		
 		viewModelScope.launch {
 			_ui.update {
 				it.copy(
 					running = true,
 					error = null,
 					question = 0,
+					phase = "",
 					card = null,
 					failed = emptyList(),
 					regressions = emptyList(),
 					expanded = emptySet(),
+					flakes = null,
+					models = emptyList(),
+					agentScore = null,
+					agentFailed = emptyList(),
 					modelMissing = false,
 				)
 			}
 			try {
-				val before = history.lastPassed()
-				val [card, results] = runExam(
-					label,
-					Yaad.embedder,
-					app.filesDir,
-					onProgress = { q, n -> _ui.update { it.copy(question = q, total = n) } },
-					offline = offline,
-				)
-				_ui.update {
-					it.copy(
-						running = false,
-						card = card,
-						failed = card.failed,
-						regressions = regressions(before, results),
-						history = history.runs(),
-					)
-				}
+				block()
 			} catch (e: CancellationException) {
 				throw e
 			} catch (e: Exception) {
 				_ui.update {
-					it.copy(running = false, error = e.message ?: "Exam failed.")
+					it.copy(running = false, phase = "", error = e.message ?: "Exam failed.")
 				}
 			}
 		}
