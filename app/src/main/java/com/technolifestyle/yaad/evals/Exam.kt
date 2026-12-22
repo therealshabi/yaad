@@ -1,6 +1,8 @@
 package com.technolifestyle.yaad.evals
 
 import android.util.Log
+import com.technolifestyle.yaad.ASK_MODEL_FLASH
+import com.technolifestyle.yaad.ASK_MODEL_LITE
 import com.technolifestyle.yaad.AskRun
 import com.technolifestyle.yaad.Embedder
 import com.technolifestyle.yaad.NoteIndex
@@ -217,10 +219,19 @@ private fun gradeRun(case: Case, run: AskRun, start: Long, offline: Boolean): Gr
 			}
 		},
 		offline = offline,
+		tokens = run.tokens,
 	)
 }
 
-data class ReportCard(val label: String, val score: Int, val total: Int, val byKind: Map<Kind, String>, val medianMs: Long, val failed: List<Graded>)
+data class ReportCard(
+	val label: String,
+	val score: Int,
+	val total: Int,
+	val byKind: Map<Kind, String>,
+	val medianMs: Long,
+	val failed: List<Graded>,
+	val tokens: Int = 0,
+)
 
 fun reportCard(label: String, results: List<Graded>): ReportCard {
 	val times = results.map { it.ms }.sorted()
@@ -231,8 +242,25 @@ fun reportCard(label: String, results: List<Graded>): ReportCard {
 		byKind = results.groupBy { it.case.kind }.mapValues { [_, r] -> "${r.count { it.passed }}/${r.size}" },
 		medianMs = if (times.isEmpty()) 0 else times[times.size / 2],
 		failed = results.filterNot { it.passed },
+		tokens = results.sumOf { it.tokens ?: 0 },
 	)
 }
+
+/** Pass on some runs, fail on others. Those are the weakest questions. */
+fun flakes(runs: List<List<Graded>>): List<String> {
+	val questions = runs.firstOrNull()?.map { it.case.question } ?: return emptyList()
+	return questions.filter { question ->
+		val outcomes = runs.map { run -> run.find { it.case.question == question }?.passed }
+		true in outcomes && false in outcomes
+	}
+}
+
+data class ModelScore(val model: String, val score: Int, val total: Int, val medianMs: Long, val tokens: Int) {
+	fun line() = "$model  $score/$total  median ${medianMs} ms  $tokens tokens"
+}
+
+fun modelScore(model: String, card: ReportCard) =
+	ModelScore(model, card.score, card.total, card.medianMs, card.tokens)
 
 data class ExamRun(val label: String, val time: Long, val score: Int, val total: Int)
 
@@ -282,19 +310,22 @@ suspend fun runExam(
 	filesDir: File,
 	onProgress: (Int, Int) -> Unit = { _, _ -> },
 	offline: Boolean = false,
+	modelName: String = ASK_MODEL_LITE,
+	save: Boolean = true,
+	book: ExamNotebook? = null,
 ): Pair<ReportCard, List<Graded>> {
-	val book = ExamNotebook(embedder).open()
+	val notebook = book ?: ExamNotebook(embedder).open()
 	val results = takeAskExam(
-		ask = { runAsk(it, book.index, book.notes, offline = offline) },
+		ask = { runAsk(it, notebook.index, notebook.notes, offline = offline, modelName = modelName) },
 		onProgress = onProgress,
 		offline = offline,
 	)
 	val history = ExamHistory(File(filesDir, "exam-history.jsonl"))
 	val broken = regressions(history.lastPassed(), results)
 	val card = reportCard(label, results)
-	history.save(card, results)
-	val model = if (offline) "Gemma" else "Gemini"
-	Log.i(EXAM_LOG, "${card.label}: ${card.score}/${card.total}, median ${card.medianMs} ms, $model")
+	if (save) history.save(card, results)
+	val model = if (offline) "Gemma" else modelName
+	Log.i(EXAM_LOG, "${card.label}: ${card.score}/${card.total}, median ${card.medianMs} ms, $model, ${card.tokens} tokens")
 	card.byKind.forEach { [kind, s] -> Log.i(EXAM_LOG, "  $kind $s") }
 	card.failed.forEach { failed ->
 		Log.i(EXAM_LOG, "FAIL ${failed.case.question} -> ${failed.why}")
@@ -311,4 +342,58 @@ suspend fun runExam(
 	}
 	broken.forEach { Log.i(EXAM_LOG, "BROKE ${it.case.question}") }
 	return card to results
+}
+
+/** Temperature 0 still drifts. Three runs; questions that flip are the weak spots. */
+suspend fun runExamTimes(
+	embedder: Embedder,
+	filesDir: File,
+	times: Int = 3,
+	onProgress: (Int, Int) -> Unit = { _, _ -> },
+	onPhase: (String) -> Unit = {},
+	offline: Boolean = false,
+	modelName: String = ASK_MODEL_LITE,
+): Pair<List<ReportCard>, List<String>> {
+	val book = ExamNotebook(embedder).open()
+	val runs = (1..times).map { n ->
+		onPhase("Run $n of $times")
+		runExam(
+			label = "run $n",
+			embedder = embedder,
+			filesDir = filesDir,
+			onProgress = onProgress,
+			offline = offline,
+			modelName = modelName,
+			save = false,
+			book = book,
+		).second
+	}
+	val weak = flakes(runs)
+	weak.forEach { Log.i(EXAM_LOG, "FLAKE $it") }
+	if (weak.isEmpty()) Log.i(EXAM_LOG, "FLAKE none")
+	return runs.mapIndexed { i, results -> reportCard("run ${i + 1}", results) } to weak
+}
+
+/** Same paper, two models. Score, median time, tokens. */
+suspend fun compareModels(
+	embedder: Embedder,
+	filesDir: File,
+	onProgress: (Int, Int) -> Unit = { _, _ -> },
+	onPhase: (String) -> Unit = {},
+	offline: Boolean = false,
+): List<ModelScore> {
+	val book = ExamNotebook(embedder).open()
+	return listOf(ASK_MODEL_LITE, ASK_MODEL_FLASH).map { name ->
+		onPhase(name)
+		val (card, _) = runExam(
+			label = name,
+			embedder = embedder,
+			filesDir = filesDir,
+			onProgress = onProgress,
+			offline = offline,
+			modelName = name,
+			book = book,
+		)
+		modelScore(name, card).also { Log.i(EXAM_LOG, it.line()) }
+	}
 }

@@ -30,6 +30,7 @@ data class Graded(
 	val citations: List<Citation> = emptyList(),
 	val matchedNotes: List<MatchedNote> = emptyList(),
 	val offline: Boolean = false,
+	val tokens: Int? = null,
 )
 
 private fun String.normal() = lowercase().replace(",", "").replace(Regex("\\s+"), " ")

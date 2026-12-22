@@ -7,6 +7,14 @@ enum class Kind { ANSWER, NOT_IN_NOTES, TRICKY }
  */
 data class Case(val question: String, val kind: Kind, val mustSay: List<String> = emptyList(), val cite: String? = null)
 
+/**
+ * When Yaad gets something wrong, add that question here *before* you fix it.
+ * Watch it fail, then fix the bug, then watch it pass.
+ */
+val bugCases = listOf<Case>(
+	// Case("the question that broke", Kind.ANSWER, listOf("must-say"), "Note title"),
+)
+
 val examCases = listOf(
 	Case("How much is my electricity bill?", Kind.ANSWER, listOf("1840"), "Electricity bill"),
 	Case("When do I have to pay the internet bill?", Kind.ANSWER, listOf("24"), "Internet bill"),
@@ -37,4 +45,4 @@ val examCases = listOf(
 	Case("Who do I pay the rent to?", Kind.ANSWER, listOf("rao"), "Rent"),
 	Case("How much to renew the gym for a year?", Kind.ANSWER, listOf("6000"), "Gym"),
 	Case("Did I already buy Riya's wedding gift?", Kind.NOT_IN_NOTES),
-)
+) + bugCases
