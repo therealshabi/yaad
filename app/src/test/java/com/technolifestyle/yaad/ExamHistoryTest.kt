@@ -3,9 +3,14 @@ package com.technolifestyle.yaad
 import com.technolifestyle.yaad.evals.ExamHistory
 import com.technolifestyle.yaad.evals.GoalCase
 import com.technolifestyle.yaad.evals.Graded
+import com.technolifestyle.yaad.evals.TwoGrades
+import com.technolifestyle.yaad.evals.agreement
+import com.technolifestyle.yaad.evals.aiErrorMessage
+import com.technolifestyle.yaad.evals.isQuotaError
 import com.technolifestyle.yaad.evals.examCases
 import com.technolifestyle.yaad.evals.flakes
 import com.technolifestyle.yaad.evals.gradeChanges
+import com.technolifestyle.yaad.evals.gradeYourselfCards
 import com.technolifestyle.yaad.evals.regressions
 import com.technolifestyle.yaad.evals.reportCard
 import org.junit.Assert.assertEquals
@@ -70,6 +75,40 @@ class ExamHistoryTest {
 		assertFalse(gradeChanges(goal, listOf("Add task: Call the plumber")).first)
 		assertTrue(gradeChanges(goal, listOf("Add task: Pay electricity 1840")).first)
 		assertTrue(gradeChanges(GoalCase("x", listOf("x-ray|dentist")), listOf("Add task: Bring X-ray")).first)
+	}
+
+	@Test
+	fun gradeYourselfCardsPrefersWordCheckPasses() {
+		val passes = examCases.take(12).map { pass(it).copy(answered = true, reply = "ans") }
+		val miss = fail(bill).copy(answered = true, reply = "wrong")
+		val cards = gradeYourselfCards(passes + miss, 10)
+		assertEquals(10, cards.size)
+		assertTrue(cards.all { it.passed })
+	}
+
+	@Test
+	fun agreementSplitsKinderAndHarsher() {
+		val a = agreement(
+			listOf(
+				TwoGrades("a", mine = false, judge = true),
+				TwoGrades("b", mine = true, judge = false),
+				TwoGrades("c", mine = true, judge = true),
+			),
+		)
+		assertEquals(3, a.total)
+		assertEquals(1, a.same)
+		assertEquals(listOf("a"), a.judgeKinder)
+		assertEquals(listOf("b"), a.judgeHarsher)
+	}
+
+	@Test
+	fun quotaErrorsStayShort() {
+		val quota = Exception("You exceeded your current quota, please check your plan… limit: 20, model: gemini-3.8-flash")
+		assertTrue(isQuotaError(quota))
+		val shown = aiErrorMessage(quota)
+		assertTrue(shown.startsWith("Today's Gemini quota"))
+		assertTrue(shown.length < 160)
+		assertFalse("aistudio.google.com" in shown)
 	}
 }
 
