@@ -320,6 +320,7 @@ suspend fun runExam(
 		onProgress = onProgress,
 		offline = offline,
 	)
+	
 	val history = ExamHistory(File(filesDir, "exam-history.jsonl"))
 	val broken = regressions(history.lastPassed(), results)
 	val card = reportCard(label, results)
@@ -353,7 +354,7 @@ suspend fun runExamTimes(
 	onPhase: (String) -> Unit = {},
 	offline: Boolean = false,
 	modelName: String = ASK_MODEL_LITE,
-): Pair<List<ReportCard>, List<String>> {
+): Triple<List<ReportCard>, List<String>, List<Graded>> {
 	val book = ExamNotebook(embedder).open()
 	val runs = (1..times).map { n ->
 		onPhase("Run $n of $times")
@@ -371,7 +372,11 @@ suspend fun runExamTimes(
 	val weak = flakes(runs)
 	weak.forEach { Log.i(EXAM_LOG, "FLAKE $it") }
 	if (weak.isEmpty()) Log.i(EXAM_LOG, "FLAKE none")
-	return runs.mapIndexed { i, results -> reportCard("run ${i + 1}", results) } to weak
+	return Triple(
+		runs.mapIndexed { i, results -> reportCard("run ${i + 1}", results) },
+		weak,
+		runs.lastOrNull().orEmpty(),
+	)
 }
 
 /** Same paper, two models. Score, median time, tokens. */

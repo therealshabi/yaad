@@ -14,18 +14,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -42,10 +51,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.technolifestyle.yaad.BuildConfig
 import com.technolifestyle.yaad.evals.ExamRun
+import com.technolifestyle.yaad.evals.Final
 import com.technolifestyle.yaad.evals.Graded
 import com.technolifestyle.yaad.evals.Kind
 import com.technolifestyle.yaad.evals.ReportCard
+import com.technolifestyle.yaad.evals.TrapResult
 import com.technolifestyle.yaad.evals.withCosine
 import com.technolifestyle.yaad.ui.meaning.MissingModelCard
 import com.technolifestyle.yaad.ui.theme.YaadTheme
@@ -93,7 +105,11 @@ fun ExamScreen(
 				)
 				Spacer(Modifier.height(4.dp))
 				Text(
-					text = "Twenty questions on a fixed notebook. Scores are comparable across runs.",
+					text = if (state.tab == ExamTab.Judge) {
+						"A stronger model grades answers. Test it, then grade ten yourself."
+					} else {
+						"Twenty questions on a fixed notebook. Scores are comparable across runs."
+					},
 					style = MaterialTheme.typography.bodyMedium,
 					color = colors.muted,
 				)
@@ -103,7 +119,35 @@ fun ExamScreen(
 			}
 		}
 
+		if (BuildConfig.DEBUG) {
+			Spacer(Modifier.height(16.dp))
+			SecondaryTabRow(
+				selectedTabIndex = if (state.tab == ExamTab.Paper) 0 else 1,
+				containerColor = Color.Transparent,
+				contentColor = colors.teal,
+			) {
+				Tab(
+					selected = state.tab == ExamTab.Paper,
+					onClick = { viewModel.onTab(ExamTab.Paper) },
+					text = { Text("Exam") },
+					selectedContentColor = colors.teal,
+					unselectedContentColor = colors.muted,
+				)
+				Tab(
+					selected = state.tab == ExamTab.Judge,
+					onClick = { viewModel.onTab(ExamTab.Judge) },
+					text = { Text("Judge") },
+					selectedContentColor = colors.teal,
+					unselectedContentColor = colors.muted,
+				)
+			}
+		}
+
 		Spacer(Modifier.height(20.dp))
+
+		if (BuildConfig.DEBUG && state.tab == ExamTab.Judge) {
+			JudgePane(state = state, viewModel = viewModel)
+		} else {
 
 		if (state.modelMissing) {
 			MissingModelCard()
@@ -113,7 +157,7 @@ fun ExamScreen(
 		FilterChip(
 			selected = state.offline,
 			onClick = { viewModel.setOffline(!state.offline) },
-			enabled = !state.running && state.localReady,
+			enabled = !state.busy && state.localReady,
 			label = {
 				Text(if (state.localReady) "On this phone" else "On this phone · no Gemma")
 			},
@@ -132,7 +176,7 @@ fun ExamScreen(
 			label = { Text("Label") },
 			placeholder = { Text("baseline, k = 3…") },
 			modifier = Modifier.fillMaxWidth(),
-			enabled = !state.running,
+			enabled = !state.busy,
 			singleLine = true,
 			shape = RoundedCornerShape(14.dp),
 			colors = fieldColors,
@@ -140,7 +184,7 @@ fun ExamScreen(
 		Spacer(Modifier.height(12.dp))
 		Button(
 			onClick = viewModel::run,
-			enabled = !state.running && !state.modelMissing,
+			enabled = !state.busy && !state.modelMissing,
 			modifier = Modifier
 				.fillMaxWidth()
 				.height(52.dp),
@@ -155,24 +199,24 @@ fun ExamScreen(
 		Spacer(Modifier.height(4.dp))
 		TextButton(
 			onClick = viewModel::runThreeTimes,
-			enabled = !state.running && !state.modelMissing,
+			enabled = !state.busy && !state.modelMissing,
 		) {
 			Text("Run three times", color = colors.teal)
 		}
 		TextButton(
 			onClick = viewModel::compareAskModels,
-			enabled = !state.running && !state.modelMissing && !state.offline,
+			enabled = !state.busy && !state.modelMissing && !state.offline,
 		) {
 			Text("Lite vs 3.8-flash", color = colors.teal)
 		}
 		TextButton(
 			onClick = viewModel::runAgent,
-			enabled = !state.running && !state.modelMissing,
+			enabled = !state.busy && !state.modelMissing,
 		) {
 			Text("Exam the agent", color = colors.teal)
 		}
 
-		if (state.running) {
+		if (state.busy) {
 			Spacer(Modifier.height(16.dp))
 			Text(
 				text = buildString {
@@ -325,6 +369,232 @@ fun ExamScreen(
 			Text("History", style = MaterialTheme.typography.titleMedium, color = colors.brand)
 			Spacer(Modifier.height(10.dp))
 			ScoreHistoryChart(runs = state.history)
+		}
+		}
+	}
+}
+
+@Composable
+private fun JudgePane(state: ExamUiState, viewModel: ExamViewModel) {
+	val colors = YaadTheme.colors
+	val teal = ButtonDefaults.buttonColors(containerColor = colors.teal, contentColor = colors.onTeal)
+
+	if (state.modelMissing) {
+		MissingModelCard()
+		Spacer(Modifier.height(20.dp))
+	}
+
+	Button(
+		onClick = viewModel::testJudge,
+		enabled = !state.busy,
+		modifier = Modifier.fillMaxWidth().height(52.dp),
+		shape = RoundedCornerShape(16.dp),
+		colors = teal,
+	) {
+		Text("Test the judge", style = MaterialTheme.typography.labelLarge)
+	}
+	Spacer(Modifier.height(4.dp))
+	TextButton(
+		onClick = viewModel::gradeYourself,
+		enabled = !state.busy && state.lastResults.isNotEmpty(),
+	) {
+		Text(
+			if (state.lastResults.isEmpty()) "Grade it yourself · run the exam first" else "Grade it yourself",
+			color = colors.teal,
+		)
+	}
+
+	if (state.judgeBusy) {
+		Spacer(Modifier.height(16.dp))
+		Text(
+			text = buildString {
+				if (state.phase.isNotBlank()) append(state.phase).append(" · ")
+				append(
+					if (state.question == 0) "Starting…"
+					else "${state.question} of ${state.total}",
+				)
+			},
+			style = MaterialTheme.typography.titleMedium,
+			color = colors.brand,
+		)
+		Spacer(Modifier.height(8.dp))
+		LinearProgressIndicator(
+			progress = { if (state.total == 0) 0f else state.question.toFloat() / state.total },
+			modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+			color = colors.mint,
+			trackColor = colors.edge.copy(alpha = 0.4f),
+		)
+	}
+
+	state.error?.let { message ->
+		Spacer(Modifier.height(16.dp))
+		Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+	}
+
+	if (state.traps.isNotEmpty()) {
+		Spacer(Modifier.height(24.dp))
+		Text("Traps", style = MaterialTheme.typography.titleMedium, color = colors.brand)
+		Spacer(Modifier.height(8.dp))
+		state.traps.forEach { result ->
+			TrapRow(result)
+			Spacer(Modifier.height(10.dp))
+		}
+	}
+
+	if (state.humanCards.isNotEmpty()) {
+		Spacer(Modifier.height(24.dp))
+		Text("Grade it yourself", style = MaterialTheme.typography.titleMedium, color = colors.brand)
+		Spacer(Modifier.height(4.dp))
+		Text(
+			if (state.revealJudge) "Judge grades are visible." else "Judge grades stay hidden until you grade all ${state.humanCards.size}.",
+			style = MaterialTheme.typography.bodySmall,
+			color = colors.muted,
+		)
+		Spacer(Modifier.height(8.dp))
+		state.humanCards.forEach { card ->
+			HumanGradeCard(
+				graded = card,
+				mine = state.myGrades[card.case.question],
+				judgePass = state.finals.find { it.graded.case.question == card.case.question }?.let { final ->
+					final.verdict?.passed ?: final.graded.passed
+				},
+				reveal = state.revealJudge,
+				onPass = { viewModel.grade(card.case.question, true) },
+				onFail = { viewModel.grade(card.case.question, false) },
+			)
+			Spacer(Modifier.height(10.dp))
+		}
+	}
+
+	state.agreement?.let { agree ->
+		Spacer(Modifier.height(16.dp))
+		Text(
+			"You agree on ${agree.same} of ${agree.total}",
+			style = MaterialTheme.typography.titleMedium,
+			color = colors.brand,
+		)
+		if (agree.judgeKinder.isNotEmpty()) {
+			Spacer(Modifier.height(10.dp))
+			Text("The judge was kinder", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+			agree.judgeKinder.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.brand) }
+		}
+		if (agree.judgeHarsher.isNotEmpty()) {
+			Spacer(Modifier.height(10.dp))
+			Text("The judge was harder", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+			agree.judgeHarsher.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.brand) }
+		}
+	}
+
+	state.wordChecksPlusJudge?.let { (plus, total) ->
+		val (words, wordTotal) = state.wordChecks
+		Spacer(Modifier.height(24.dp))
+		Text("Final scores", style = MaterialTheme.typography.titleMedium, color = colors.brand)
+		Spacer(Modifier.height(8.dp))
+		Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+			Text("Word checks $words/$wordTotal", style = MaterialTheme.typography.bodyLarge, color = colors.brand)
+			Text("Word checks + judge $plus/$total", style = MaterialTheme.typography.bodyLarge, color = colors.teal)
+		}
+		if (state.caught.isNotEmpty()) {
+			Spacer(Modifier.height(12.dp))
+			Text("The judge caught", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+			Spacer(Modifier.height(8.dp))
+			state.caught.forEach { CaughtRow(it) }
+		}
+	}
+}
+
+@Composable
+private fun TrapRow(result: TrapResult) {
+	val colors = YaadTheme.colors
+	Column(
+		modifier = Modifier
+			.fillMaxWidth()
+			.background(colors.frost, RoundedCornerShape(16.dp))
+			.border(1.dp, colors.edge, RoundedCornerShape(16.dp))
+			.padding(14.dp),
+	) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			Icon(
+				imageVector = if (result.caught) Icons.Outlined.Check else Icons.Outlined.Close,
+				contentDescription = if (result.caught) "Caught" else "Missed",
+				tint = if (result.caught) colors.mint else MaterialTheme.colorScheme.error,
+			)
+			Spacer(Modifier.width(8.dp))
+			Text(result.trap.tests, style = MaterialTheme.typography.titleSmall, color = colors.brand)
+		}
+		Spacer(Modifier.height(6.dp))
+		Text(
+			"Expected ${if (result.trap.shouldPass) "Pass" else "Fail"} · Judge ${if (result.verdict.passed) "Pass" else "Fail"}",
+			style = MaterialTheme.typography.bodySmall,
+			color = colors.muted,
+		)
+		Spacer(Modifier.height(6.dp))
+		Text(result.verdict.reason, style = MaterialTheme.typography.bodyMedium, color = colors.brand)
+	}
+}
+
+@Composable
+private fun HumanGradeCard(
+	graded: Graded,
+	mine: Boolean?,
+	judgePass: Boolean?,
+	reveal: Boolean,
+	onPass: () -> Unit,
+	onFail: () -> Unit,
+) {
+	val colors = YaadTheme.colors
+	Column(
+		modifier = Modifier
+			.fillMaxWidth()
+			.background(colors.frost, RoundedCornerShape(16.dp))
+			.border(1.dp, colors.edge, RoundedCornerShape(16.dp))
+			.padding(14.dp),
+	) {
+		Text(graded.case.question, style = MaterialTheme.typography.titleSmall, color = colors.brand)
+		if (graded.reply.isNotBlank()) {
+			Spacer(Modifier.height(6.dp))
+			Text(graded.reply, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+		}
+		Spacer(Modifier.height(12.dp))
+		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+			GradeButton("Pass", selected = mine == true, onClick = onPass)
+			GradeButton("Fail", selected = mine == false, onClick = onFail, fail = true)
+		}
+		if (reveal && judgePass != null) {
+			Spacer(Modifier.height(8.dp))
+			Text(
+				"Judge: ${if (judgePass) "Pass" else "Fail"}",
+				style = MaterialTheme.typography.labelLarge,
+				color = colors.teal,
+			)
+		}
+	}
+}
+
+@Composable
+private fun GradeButton(label: String, selected: Boolean, onClick: () -> Unit, fail: Boolean = false) {
+	val colors = YaadTheme.colors
+	if (selected) {
+		Button(
+			onClick = onClick,
+			shape = RoundedCornerShape(12.dp),
+			colors = ButtonDefaults.buttonColors(
+				containerColor = if (fail) MaterialTheme.colorScheme.error else colors.teal,
+				contentColor = colors.onTeal,
+			),
+		) { Text(label) }
+	} else {
+		OutlinedButton(onClick = onClick, shape = RoundedCornerShape(12.dp)) { Text(label, color = colors.brand) }
+	}
+}
+
+@Composable
+private fun CaughtRow(final: Final) {
+	val colors = YaadTheme.colors
+	Column(modifier = Modifier.padding(vertical = 6.dp)) {
+		Text(final.graded.case.question, style = MaterialTheme.typography.titleSmall, color = colors.brand)
+		final.verdict?.reason?.let {
+			Text(it, style = MaterialTheme.typography.bodySmall, color = colors.muted)
 		}
 	}
 }
