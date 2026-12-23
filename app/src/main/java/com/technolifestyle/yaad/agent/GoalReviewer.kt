@@ -6,6 +6,7 @@ import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.technolifestyle.yaad.retryGemini
 import kotlinx.serialization.json.*
 
 fun interface GoalReviewer {
@@ -42,7 +43,7 @@ object GeminiReviewer : GoalReviewer {
 			put("changes", JsonArray(changes.map { JsonPrimitive(it) }))
 			put("draft", draft)
 		}
-		val reply = model.generateContent(input.toString())
+		val reply = retryGemini { model.generateContent(input.toString()) }
 		val tokens = reply.usageMetadata?.totalTokenCount ?: 0
 		val issue = runCatching {
 			Json.parseToJsonElement(reply.text.orEmpty()).jsonObject.getValue("issue")

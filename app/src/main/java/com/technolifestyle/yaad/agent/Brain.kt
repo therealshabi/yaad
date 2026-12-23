@@ -3,6 +3,7 @@ package com.technolifestyle.yaad.agent
 import com.google.firebase.ai.Chat
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.FunctionCallPart
+import com.technolifestyle.yaad.retryGemini
 
 data class Turn(val text: String?, val calls: List<FunctionCallPart>, val tokens: Int)
 
@@ -14,7 +15,7 @@ fun interface Brain {
 class GeminiBrain(private val chat: Chat) : Brain {
 	
 	override suspend fun send(message: Content): Turn {
-		val reply = chat.sendMessage(message)
+		val reply = retryGemini { chat.sendMessage(message) }
 		return Turn(reply.text, reply.functionCalls, reply.usageMetadata?.totalTokenCount ?: 0)
 	}
 }

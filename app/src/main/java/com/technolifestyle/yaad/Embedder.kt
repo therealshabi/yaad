@@ -704,7 +704,7 @@ suspend fun runAsk(
 			ragMatches = gathered.matches,
 		)
 	} else {
-		val reply = notesModelNamed(modelName).generateContent(prompt)
+		val reply = retryGemini { notesModelNamed(modelName).generateContent(prompt) }
 		val raw = reply.text.orEmpty()
 		AskRun(
 			answer = checkAnswer(raw, sources),
