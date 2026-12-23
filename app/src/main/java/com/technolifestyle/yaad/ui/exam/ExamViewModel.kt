@@ -4,28 +4,37 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.technolifestyle.yaad.Yaad
+import com.technolifestyle.yaad.evals.AgentClaim
 import com.technolifestyle.yaad.evals.Agreement
+import com.technolifestyle.yaad.evals.BiasResult
 import com.technolifestyle.yaad.evals.ExamHistory
 import com.technolifestyle.yaad.evals.ExamRun
 import com.technolifestyle.yaad.evals.Final
 import com.technolifestyle.yaad.evals.GoalGraded
 import com.technolifestyle.yaad.evals.Graded
+import com.technolifestyle.yaad.evals.JudgeCost
 import com.technolifestyle.yaad.evals.ModelScore
 import com.technolifestyle.yaad.evals.ReportCard
 import com.technolifestyle.yaad.evals.TrapResult
 import com.technolifestyle.yaad.evals.TwoGrades
+import com.technolifestyle.yaad.evals.VoteRound
 import com.technolifestyle.yaad.evals.agreement
-import com.technolifestyle.yaad.evals.aiErrorMessage
+import com.technolifestyle.yaad.evals.agreementWithVotes
+import com.technolifestyle.yaad.aiErrorMessage
 import com.technolifestyle.yaad.evals.compareModels
 import com.technolifestyle.yaad.evals.examCases
 import com.technolifestyle.yaad.evals.geminiJudge
 import com.technolifestyle.yaad.evals.gradeYourselfCards
+import com.technolifestyle.yaad.evals.judgeAgentSummaries
+import com.technolifestyle.yaad.evals.judgeCost
 import com.technolifestyle.yaad.evals.judgeExam
 import com.technolifestyle.yaad.evals.regressions
 import com.technolifestyle.yaad.evals.runAgentExam
 import com.technolifestyle.yaad.evals.runExam
 import com.technolifestyle.yaad.evals.runExamTimes
+import com.technolifestyle.yaad.evals.testPositionBias
 import com.technolifestyle.yaad.evals.testTheJudge
+import com.technolifestyle.yaad.evals.voteUnsure
 import com.technolifestyle.yaad.hasEmbeddingModel
 import com.technolifestyle.yaad.hasLocalAskModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,9 +73,22 @@ data class ExamUiState(
 	val myGrades: Map<String, Boolean> = emptyMap(),
 	val finals: List<Final> = emptyList(),
 	val judgeBusy: Boolean = false,
+	val lastAgent: List<GoalGraded> = emptyList(),
+	val pairs: List<BiasResult> = emptyList(),
+	val examCost: JudgeCost? = null,
+	val votes: List<VoteRound> = emptyList(),
+	val votedAgreement: Agreement? = null,
+	val agentClaims: List<AgentClaim> = emptyList(),
 ) {
 	val busy get() = running || judgeBusy
 	val revealJudge get() = humanCards.isNotEmpty() && myGrades.size == humanCards.size && finals.isNotEmpty()
+	val spent: JudgeCost
+		get() {
+			val exam = judgeCost(traps, finals)
+			val extra = pairs.sumOf { it.tokens } + votes.sumOf { it.tokens } + agentClaims.sumOf { it.tokens }
+			val extraCalls = pairs.size * 2 + votes.sumOf { it.votes.size } + agentClaims.size
+			return JudgeCost(exam.calls + extraCalls, exam.tokens + extra)
+		}
 	val agreement: Agreement?
 		get() {
 			if (!revealJudge) return null
@@ -183,8 +205,9 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
 			it.copy(
 				running = false,
 				phase = "",
-				agentScore = results.count { it.passed } to results.size,
-				agentFailed = results.filterNot { it.passed },
+				lastAgent = results,
+				agentScore = results.count { graded -> graded.passed } to results.size,
+				agentFailed = results.filterNot { graded -> graded.passed },
 			)
 		}
 	}
@@ -227,8 +250,118 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
 				)
 			}
 			try {
-				val finals = judgeExam(_ui.value.lastResults, geminiJudge(), onProgress = ::progress)
-				_ui.update { it.copy(judgeBusy = false, phase = "", finals = finals) }
+				val judged = _ui.value.finals.takeIf { it.size == _ui.value.lastResults.size }
+					?: judgeExam(_ui.value.lastResults, geminiJudge(), onProgress = ::progress)
+				_ui.update {
+					it.copy(
+						judgeBusy = false,
+						phase = "",
+						finals = judged,
+						examCost = judgeCost(it.traps, judged),
+					)
+				}
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				_ui.update { it.copy(judgeBusy = false, phase = "", error = aiErrorMessage(e)) }
+			}
+		}
+	}
+
+	fun compareAnswers() {
+		if (_ui.value.busy) return
+		viewModelScope.launch {
+			_ui.update {
+				it.copy(judgeBusy = true, error = null, pairs = emptyList(), question = 0, total = 6, phase = "Better")
+			}
+			try {
+				val pairs = testPositionBias(onProgress = ::progress)
+				_ui.update { it.copy(judgeBusy = false, phase = "", pairs = pairs) }
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				_ui.update { it.copy(judgeBusy = false, phase = "", error = aiErrorMessage(e)) }
+			}
+		}
+	}
+
+	fun countCost() {
+		if (_ui.value.busy) return
+		val existing = _ui.value.finals
+		val results = _ui.value.lastResults
+		if (existing.isNotEmpty()) {
+			_ui.update { it.copy(examCost = judgeCost(it.traps, existing), error = null) }
+			return
+		}
+		if (results.isEmpty()) {
+			_ui.update { it.copy(error = "Run the exam first.") }
+			return
+		}
+		viewModelScope.launch {
+			_ui.update {
+				it.copy(judgeBusy = true, error = null, question = 0, total = results.size, phase = "Cost")
+			}
+			try {
+				val judged = judgeExam(results, geminiJudge(), onProgress = ::progress)
+				_ui.update {
+					it.copy(
+						judgeBusy = false,
+						phase = "",
+						finals = judged,
+						examCost = judgeCost(it.traps, judged),
+					)
+				}
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				_ui.update { it.copy(judgeBusy = false, phase = "", error = aiErrorMessage(e)) }
+			}
+		}
+	}
+
+	fun voteThreeTimes() {
+		if (_ui.value.busy) return
+		val state = _ui.value
+		if (!state.revealJudge) {
+			_ui.update { it.copy(error = "Grade ten yourself first.") }
+			return
+		}
+		viewModelScope.launch {
+			_ui.update {
+				it.copy(judgeBusy = true, error = null, votes = emptyList(), votedAgreement = null, question = 0, total = 3, phase = "Votes")
+			}
+			try {
+				val votes = voteUnsure(state.finals, state.myGrades, onProgress = ::progress)
+				_ui.update {
+					it.copy(
+						judgeBusy = false,
+						phase = "",
+						votes = votes,
+						votedAgreement = agreementWithVotes(state.humanCards, state.myGrades, state.finals, votes),
+					)
+				}
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				_ui.update { it.copy(judgeBusy = false, phase = "", error = aiErrorMessage(e)) }
+			}
+		}
+	}
+
+	fun judgeAgent() {
+		if (_ui.value.busy) return
+		val goals = _ui.value.lastAgent
+		if (goals.isEmpty()) {
+			_ui.update { it.copy(error = "Exam the agent first.") }
+			return
+		}
+		viewModelScope.launch {
+			_ui.update {
+				it.copy(judgeBusy = true, error = null, agentClaims = emptyList(), question = 0, total = goals.size, phase = "Agent")
+			}
+			try {
+				val claims = judgeAgentSummaries(goals, onProgress = ::progress)
+				_ui.update { it.copy(judgeBusy = false, phase = "", agentClaims = claims) }
 			} catch (e: CancellationException) {
 				throw e
 			} catch (e: Exception) {
@@ -264,11 +397,12 @@ class ExamViewModel(application: Application) : AndroidViewModel(application) {
 					expanded = emptySet(),
 					flakes = null,
 					models = emptyList(),
-					agentScore = null,
-					agentFailed = emptyList(),
 					humanCards = emptyList(),
 					myGrades = emptyMap(),
 					finals = emptyList(),
+					examCost = null,
+					votes = emptyList(),
+					votedAgreement = null,
 					modelMissing = false,
 				)
 			}

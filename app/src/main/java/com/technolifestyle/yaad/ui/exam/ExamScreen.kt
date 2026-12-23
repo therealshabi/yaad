@@ -58,6 +58,7 @@ import com.technolifestyle.yaad.evals.Graded
 import com.technolifestyle.yaad.evals.Kind
 import com.technolifestyle.yaad.evals.ReportCard
 import com.technolifestyle.yaad.evals.TrapResult
+import com.technolifestyle.yaad.evals.judgeCost
 import com.technolifestyle.yaad.evals.withCosine
 import com.technolifestyle.yaad.ui.meaning.MissingModelCard
 import com.technolifestyle.yaad.ui.theme.YaadTheme
@@ -403,6 +404,37 @@ private fun JudgePane(state: ExamUiState, viewModel: ExamViewModel) {
 			color = colors.teal,
 		)
 	}
+	TextButton(onClick = viewModel::compareAnswers, enabled = !state.busy) {
+		Text("Which is better", color = colors.teal)
+	}
+	TextButton(
+		onClick = viewModel::countCost,
+		enabled = !state.busy && (state.lastResults.isNotEmpty() || state.finals.isNotEmpty()),
+	) {
+		Text(
+			if (state.lastResults.isEmpty() && state.finals.isEmpty()) "Count the cost · run the exam first"
+			else "Count the cost",
+			color = colors.teal,
+		)
+	}
+	TextButton(
+		onClick = viewModel::voteThreeTimes,
+		enabled = !state.busy && state.revealJudge,
+	) {
+		Text(
+			if (state.revealJudge) "Vote three times" else "Vote three times · grade them yourself first",
+			color = colors.teal,
+		)
+	}
+	TextButton(
+		onClick = viewModel::judgeAgent,
+		enabled = !state.busy && state.lastAgent.isNotEmpty(),
+	) {
+		Text(
+			if (state.lastAgent.isEmpty()) "Judge the agent · exam the agent first" else "Judge the agent",
+			color = colors.teal,
+		)
+	}
 
 	if (state.judgeBusy) {
 		Spacer(Modifier.height(16.dp))
@@ -499,6 +531,136 @@ private fun JudgePane(state: ExamUiState, viewModel: ExamViewModel) {
 			Text("The judge caught", style = MaterialTheme.typography.labelLarge, color = colors.muted)
 			Spacer(Modifier.height(8.dp))
 			state.caught.forEach { CaughtRow(it) }
+		}
+	}
+
+	state.examCost?.let { cost ->
+		Spacer(Modifier.height(24.dp))
+		Text("Judge cost", style = MaterialTheme.typography.titleMedium, color = colors.brand)
+		Spacer(Modifier.height(4.dp))
+		Text(
+			"One full exam: ${cost.line()}",
+			style = MaterialTheme.typography.bodyLarge,
+			color = colors.teal,
+		)
+		if (state.traps.isNotEmpty()) {
+			Spacer(Modifier.height(4.dp))
+			Text(
+				"Traps: ${judgeCost(state.traps).line()}",
+				style = MaterialTheme.typography.bodySmall,
+				color = colors.muted,
+			)
+		}
+	}
+
+	if (state.spent.tokens > 0) {
+		Spacer(Modifier.height(8.dp))
+		Text(
+			"All judge calls this session: ${state.spent.line()}",
+			style = MaterialTheme.typography.bodySmall,
+			color = colors.muted,
+		)
+	}
+
+	if (state.pairs.isNotEmpty()) {
+		Spacer(Modifier.height(24.dp))
+		val flipped = state.pairs.count { it.biased }
+		Text(
+			if (flipped == 0) "No position bias" else "Position bias on $flipped of ${state.pairs.size}",
+			style = MaterialTheme.typography.titleMedium,
+			color = if (flipped == 0) colors.brand else colors.caution,
+		)
+		Spacer(Modifier.height(8.dp))
+		state.pairs.forEach { pair ->
+			Column(
+				modifier = Modifier
+					.fillMaxWidth()
+					.background(colors.frost, RoundedCornerShape(16.dp))
+					.border(1.dp, colors.edge, RoundedCornerShape(16.dp))
+					.padding(14.dp),
+			) {
+				Text(pair.tests, style = MaterialTheme.typography.titleSmall, color = colors.brand)
+				Spacer(Modifier.height(6.dp))
+				Text(
+					if (pair.biased) "Picked ${pair.first}, then ${pair.swapped} after swap"
+					else "Picked ${pair.first} both ways",
+					style = MaterialTheme.typography.bodyMedium,
+					color = colors.brand,
+				)
+				if (pair.reason.isNotBlank()) {
+					Spacer(Modifier.height(6.dp))
+					Text(pair.reason, style = MaterialTheme.typography.bodySmall, color = colors.muted)
+				}
+			}
+			Spacer(Modifier.height(10.dp))
+		}
+	}
+
+	if (state.votes.isNotEmpty() || state.votedAgreement != null) {
+		Spacer(Modifier.height(24.dp))
+		Text("Three votes", style = MaterialTheme.typography.titleMedium, color = colors.brand)
+		Spacer(Modifier.height(4.dp))
+		if (state.votes.isEmpty()) {
+			Text(
+				"Nothing to revote. The checks all agreed, and so did you.",
+				style = MaterialTheme.typography.bodyMedium,
+				color = colors.muted,
+			)
+		} else {
+			state.agreement?.let { first ->
+				state.votedAgreement?.let { voted ->
+					Text(
+						"You agreed on ${first.same} of ${first.total}. After votes: ${voted.same} of ${voted.total}.",
+						style = MaterialTheme.typography.bodyLarge,
+						color = colors.brand,
+					)
+					Spacer(Modifier.height(8.dp))
+				}
+			}
+			state.votes.forEach { vote ->
+				Text(
+					"${vote.question} · ${vote.votes.count { it }}/${vote.votes.size} pass" +
+						if (vote.changed) " · majority flipped" else "",
+					style = MaterialTheme.typography.bodyMedium,
+					color = colors.brand,
+					modifier = Modifier.padding(vertical = 4.dp),
+				)
+			}
+		}
+	}
+
+	if (state.agentClaims.isNotEmpty()) {
+		Spacer(Modifier.height(24.dp))
+		val extra = state.agentClaims.count { it.claimedExtra }
+		Text(
+			if (extra == 0) "Summaries match the changes"
+			else "$extra of ${state.agentClaims.size} summaries claimed extra",
+			style = MaterialTheme.typography.titleMedium,
+			color = if (extra == 0) colors.brand else colors.caution,
+		)
+		Spacer(Modifier.height(8.dp))
+		state.agentClaims.forEach { claim ->
+			Column(
+				modifier = Modifier
+					.fillMaxWidth()
+					.background(colors.frost, RoundedCornerShape(16.dp))
+					.border(1.dp, colors.edge, RoundedCornerShape(16.dp))
+					.padding(14.dp),
+			) {
+				Text(claim.goal, style = MaterialTheme.typography.titleSmall, color = colors.brand)
+				Spacer(Modifier.height(6.dp))
+				Text(
+					if (claim.claimedExtra) "Claimed something that didn't happen"
+					else "Did not claim extra",
+					style = MaterialTheme.typography.bodyMedium,
+					color = if (claim.claimedExtra) MaterialTheme.colorScheme.error else colors.teal,
+				)
+				if (claim.reason.isNotBlank()) {
+					Spacer(Modifier.height(6.dp))
+					Text(claim.reason, style = MaterialTheme.typography.bodySmall, color = colors.muted)
+				}
+			}
+			Spacer(Modifier.height(10.dp))
 		}
 	}
 }
