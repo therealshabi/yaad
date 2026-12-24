@@ -47,6 +47,8 @@ import com.androidengineers.agent_quickstart_android.config.QuickstartConfig
 import com.androidengineers.agent_quickstart_android.ui.ConversationViewModel
 import com.technolifestyle.yaad.TalkButton
 import com.technolifestyle.yaad.VoiceScreen
+import com.technolifestyle.yaad.evals.Suspicion
+import com.technolifestyle.yaad.evals.warningApprove
 import com.technolifestyle.yaad.tools.ApprovalGate
 import com.technolifestyle.yaad.tools.ToolRunner
 import com.technolifestyle.yaad.tools.YaadTool
@@ -94,10 +96,11 @@ fun TalkScreen(onBack: () -> Unit) {
 		}
 
 		val events = remember { mutableStateListOf<String>() }
-		val tools = remember { talkTools(app) { events.add(it) } }
+		val kit = remember { talkTools(app) { events.add(it) } }
 		val voice = if (configured) viewModel<ConversationViewModel>() else null
 		Box(Modifier.fillMaxWidth().weight(1f)) {
-			if (voice != null) VoiceScreen(tools, voice, showTopBar = false) else PhoneTalk(tools)
+			if (voice != null) VoiceScreen(kit.tools, kit.suspicion, voice, showTopBar = false)
+			else PhoneTalk(kit.tools, kit.suspicion)
 		}
 		if (events.isNotEmpty()) WhatHappened(events)
 		if (voice != null) VoiceDiagnosticsPanel(voice.diagnostics)
@@ -124,9 +127,9 @@ private fun VoiceNotice(configured: Boolean, decide: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun PhoneTalk(tools: List<YaadTool>) {
+private fun PhoneTalk(tools: List<YaadTool>, suspicion: Suspicion) {
 	val gate = remember { ApprovalGate() }
-	val runner = remember(tools) { ToolRunner(tools, gate::ask) }
+	val runner = remember(tools, suspicion) { ToolRunner(tools, warningApprove(gate, suspicion)) }
 	val pending by gate.pending.collectAsStateWithLifecycle()
 	var heard by rememberSaveable { mutableStateOf("") }
 	var answer by rememberSaveable { mutableStateOf("") }

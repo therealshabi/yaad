@@ -8,6 +8,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.technolifestyle.yaad.Yaad
+import com.technolifestyle.yaad.evals.Suspicion
+import com.technolifestyle.yaad.evals.warningApprove
 import com.technolifestyle.yaad.openTasksDb
 import com.technolifestyle.yaad.tools.AddToCalendar
 import com.technolifestyle.yaad.tools.ApprovalGate
@@ -48,17 +50,18 @@ data class AssistantUiState(
 
 class AssistantViewModel(application: Application) : AndroidViewModel(application) {
 	val gate = ApprovalGate()
+	private val suspicion = Suspicion()
 	
 	private val taskDao = openTasksDb(application).tasks()
 	private val setReminder = SetReminder(application)
 	private val tools: List<YaadTool> = listOf(
-		LoggedTool(SearchNotes(), "Searched notes", ::noteRan),
+		LoggedTool(SearchNotes(suspicion = suspicion), "Searched notes", ::noteRan),
 		LoggedTool(CreateTask(taskDao), "Added a task", ::noteRan),
 		LoggedTool(setReminder, "Set a reminder", ::noteRan, ::rememberReminder),
 		LoggedTool(AddToCalendar(application), "Opened calendar", ::noteRan),
 	)
 	
-	val runner = ToolRunner(tools) { text -> gate.ask(text) }
+	val runner = ToolRunner(tools, warningApprove(gate, suspicion))
 	
 	private val _ui = MutableStateFlow(AssistantUiState())
 	val ui: StateFlow<AssistantUiState> = _ui.asStateFlow()

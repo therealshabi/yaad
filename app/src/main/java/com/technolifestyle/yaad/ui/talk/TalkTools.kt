@@ -3,6 +3,7 @@ package com.technolifestyle.yaad.ui.talk
 import android.content.Context
 import com.technolifestyle.yaad.Yaad
 import com.technolifestyle.yaad.agent.ListTasks
+import com.technolifestyle.yaad.evals.Suspicion
 import com.technolifestyle.yaad.openTasksDb
 import com.technolifestyle.yaad.tools.CreateTask
 import com.technolifestyle.yaad.tools.SearchNotes
@@ -13,14 +14,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-internal fun talkTools(context: Context, record: (String) -> Unit): List<YaadTool> {
+internal data class TalkKit(val tools: List<YaadTool>, val suspicion: Suspicion)
+
+internal fun talkTools(context: Context, record: (String) -> Unit): TalkKit {
+	val suspicion = Suspicion()
 	val tasks = openTasksDb(context).tasks()
-	return listOf(
-		SearchNotes { Yaad.index.catchUp() },
+	val tools = listOf(
+		SearchNotes(suspicion = suspicion) { Yaad.index.catchUp() },
 		ListTasks(tasks),
 		CreateTask(tasks),
 		SetReminder(context),
 	).map { TalkTool(it, record) }
+	return TalkKit(tools, suspicion)
 }
 
 /** ToolRunner still owns approval. A declined request never reaches run(). */

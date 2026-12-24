@@ -11,6 +11,8 @@ import com.technolifestyle.yaad.database.TaskDao
 import com.technolifestyle.yaad.tools.ApprovalGate
 import com.technolifestyle.yaad.tools.CreateTask
 import com.technolifestyle.yaad.tools.ListNotesByDateRange
+import com.technolifestyle.yaad.evals.Suspicion
+import com.technolifestyle.yaad.evals.warningApprove
 import com.technolifestyle.yaad.tools.SearchNotes
 import com.technolifestyle.yaad.tools.SetReminder
 import com.technolifestyle.yaad.tools.ToolError
@@ -283,15 +285,16 @@ fun newAgent(
 	gate: ApprovalGate,
 	onPlan: (List<PlanStep>) -> Unit
 ): Agent {
+	val suspicion = Suspicion()
 	val actions = listOf(
 		ListNotesByDateRange(Yaad.notes::inDateRange),
-		SearchNotes { Yaad.index.catchUp() }, ListTasks(tasks),
+		SearchNotes(suspicion = suspicion) { Yaad.index.catchUp() }, ListTasks(tasks),
 		CreateTask(tasks), SetReminder(context), Remember(memory),
 	)
 	val tools = listOf(MakePlan(actions.map { it.name }, onPlan)) + actions
 
 	val chat = toolModel(tools, agentRules(memory)).startChat()
-	return Agent(GeminiBrain(chat), ToolRunner(tools, gate::ask), reviewer = GeminiReviewer,
+	return Agent(GeminiBrain(chat), ToolRunner(tools, warningApprove(gate, suspicion)), reviewer = GeminiReviewer,
 		exists = { call -> changeExists(context, tasks, memory, call) })
 }
 

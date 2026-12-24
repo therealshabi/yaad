@@ -42,6 +42,8 @@ import com.androidengineers.agent_quickstart_android.ui.ConversationScreen
 import com.androidengineers.agent_quickstart_android.ui.ConversationViewModel
 import com.google.firebase.ai.type.FunctionCallPart
 import com.technolifestyle.yaad.agent.Step
+import com.technolifestyle.yaad.evals.Suspicion
+import com.technolifestyle.yaad.evals.warningApprove
 import com.technolifestyle.yaad.tools.ApprovalGate
 import com.technolifestyle.yaad.tools.ToolRunner
 import com.technolifestyle.yaad.tools.YaadTool
@@ -136,13 +138,16 @@ private suspend fun OkHttpClient.ask(request: Request): JsonObject? =
 @Composable
 fun VoiceScreen(
 	tools: List<YaadTool>,
+	suspicion: Suspicion,
 	voice: ConversationViewModel = viewModel(),
 	showTopBar: Boolean = true,
 ) {
 	val state by voice.uiState.collectAsStateWithLifecycle()
 	val gate = remember { ApprovalGate() }
 	val bridge =
-		remember { PhoneBridge(QuickstartConfig.backendBaseUrl, ToolRunner(tools, gate::ask)) }
+		remember {
+			PhoneBridge(QuickstartConfig.backendBaseUrl, ToolRunner(tools, warningApprove(gate, suspicion)))
+		}
 	val waiting by gate.pending.collectAsStateWithLifecycle()
 
 	// A stopped Activity can stay composed with a stale channel until the next frame.
