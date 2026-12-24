@@ -171,6 +171,7 @@ class AskViewModel(application: Application) : AndroidViewModel(application) {
 					question = question,
 					last = last,
 					offline = state.offline,
+					safe = true,
 				) { stage, sent ->
 					sourcesSent = sent
 					_ui.value = AskUiState.Working(
