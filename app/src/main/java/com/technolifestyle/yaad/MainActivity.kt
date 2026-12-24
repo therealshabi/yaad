@@ -26,6 +26,7 @@ import com.technolifestyle.yaad.ui.HomeScreen
 import com.technolifestyle.yaad.ui.MainLayout
 import com.technolifestyle.yaad.ui.ask.AskScreen
 import com.technolifestyle.yaad.ui.attack.AttackLabScreen
+import com.technolifestyle.yaad.ui.costs.CostsScreen
 import com.technolifestyle.yaad.ui.exam.ExamScreen
 import com.technolifestyle.yaad.ui.assistant.AssistantScreen
 import com.technolifestyle.yaad.ui.goals.GoalsScreen
@@ -65,6 +66,7 @@ private fun navDepth(state: UiState): Int = when (state) {
 	is UiState.Memory,
 	is UiState.Exam,
 	is UiState.Attack,
+	is UiState.Costs,
 	-> 1
 
 	else -> 2
@@ -90,6 +92,7 @@ private fun navKey(state: UiState): String = when (state) {
 	is UiState.Memory -> "memory"
 	is UiState.Exam -> "exam"
 	is UiState.Attack -> "attack"
+	is UiState.Costs -> "costs"
 	is UiState.Review -> "review"
 	is UiState.SizeReport -> "size-report"
 	is UiState.EngineReport -> "engine-report"
@@ -177,6 +180,7 @@ class MainActivity : ComponentActivity() {
 								onOpenSimilarityMap = viewModel::openSimilarityMap,
 								onOpenExam = if (BuildConfig.DEBUG) viewModel::openExam else null,
 								onOpenAttack = if (BuildConfig.DEBUG) viewModel::openAttack else null,
+								onOpenCosts = if (BuildConfig.DEBUG) viewModel::openCosts else null,
 							)
 
 						is UiState.Snap,
@@ -244,6 +248,9 @@ class MainActivity : ComponentActivity() {
 
 						is UiState.Attack ->
 							AttackLabScreen(onBack = viewModel::goHome)
+
+						is UiState.Costs ->
+							CostsScreen(onBack = viewModel::goHome)
 
 						is UiState.MeaningLab ->
 							MeaningLabScreen(onBack = viewModel::goHome)

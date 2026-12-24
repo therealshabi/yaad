@@ -45,6 +45,7 @@ sealed interface UiState {
 	data object SearchTest : UiState
 	data object Exam : UiState
 	data object Attack : UiState
+	data object Costs : UiState
 	data object Ask : UiState
 	data object Assistant : UiState
 	data class Tasks(val fromAssistant: Boolean = false) : UiState
@@ -119,6 +120,10 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 		_uiState.value = UiState.Attack
 	}
 
+	fun openCosts() {
+		_uiState.value = UiState.Costs
+	}
+
 	fun openAsk() {
 		_uiState.value = UiState.Ask
 	}
@@ -151,7 +156,7 @@ class SnapViewModel(application: Application) : AndroidViewModel(application) {
 	fun onBack(): Boolean = when (val state = _uiState.value) {
 		UiState.Home -> false
 		UiState.Snap, UiState.MeaningLab, UiState.SimilarityMap, UiState.Ask, UiState.Assistant,
-		UiState.Goals, UiState.Talk, UiState.Exam, UiState.Attack -> {
+		UiState.Goals, UiState.Talk, UiState.Exam, UiState.Attack, UiState.Costs -> {
 			_uiState.value = UiState.Home
 			true
 		}

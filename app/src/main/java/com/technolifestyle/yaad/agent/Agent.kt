@@ -294,8 +294,12 @@ fun newAgent(
 	val tools = listOf(MakePlan(actions.map { it.name }, onPlan)) + actions
 
 	val chat = toolModel(tools, agentRules(memory)).startChat()
-	return Agent(GeminiBrain(chat), ToolRunner(tools, warningApprove(gate, suspicion)), reviewer = GeminiReviewer,
-		exists = { call -> changeExists(context, tasks, memory, call) })
+	return Agent(
+		MeteredGeminiBrain(chat, Yaad.meter),
+		ToolRunner(tools, warningApprove(gate, suspicion)),
+		reviewer = GeminiReviewer,
+		exists = { call -> changeExists(context, tasks, memory, call) },
+	)
 }
 
 internal fun planningRules(today: LocalDate): String {

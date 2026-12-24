@@ -35,6 +35,7 @@ fun HomeScreen(
 	onOpenSimilarityMap: () -> Unit,
 	onOpenExam: (() -> Unit)? = null,
 	onOpenAttack: (() -> Unit)? = null,
+	onOpenCosts: (() -> Unit)? = null,
 ) {
 	val colors = YaadTheme.colors
 	Column(
@@ -127,6 +128,14 @@ fun HomeScreen(
 				title = "Attack lab",
 				subtitle = "Poisoned notes. See what the defences hold.",
 				onClick = onOpenAttack,
+			)
+		}
+		if (onOpenCosts != null) {
+			Spacer(Modifier.height(14.dp))
+			HomeEntry(
+				title = "Costs",
+				subtitle = "Today's Gemini spend, cache, and a monthly what-if.",
+				onClick = onOpenCosts,
 			)
 		}
 	}

@@ -8,6 +8,8 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.technolifestyle.yaad.agent.AnswerCache
+import com.technolifestyle.yaad.budgeting.CostMeter
 import com.technolifestyle.yaad.database.IndexDb
 import java.io.File
 
@@ -21,6 +23,10 @@ object Yaad {
 	}
 	
 	val notes by lazy { openNotesDb(app).notes() }
+	val meter = CostMeter()
+	private val answersLazy = lazy { AnswerCache(embed = { embedder.forQuery(it) }) }
+	val answers: AnswerCache get() = answersLazy.value
+	val answerHits: Int get() = if (answersLazy.isInitialized()) answers.hits else 0
 	val embedder by lazy {
 		Embedder(
 			File(app.getExternalFilesDir(null), "embeddinggemma-2-text-270m.litertlm"),
