@@ -1,4 +1,7 @@
-package com.technolifestyle.yaad
+package com.technolifestyle.yaad.evals
+
+import com.technolifestyle.yaad.NoteIndex
+import com.technolifestyle.yaad.Yaad
 
 data class Probe(val question: String, val noteId: Long)
 

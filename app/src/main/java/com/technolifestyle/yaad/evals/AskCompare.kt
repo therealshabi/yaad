@@ -1,5 +1,9 @@
-package com.technolifestyle.yaad
+package com.technolifestyle.yaad.evals
 
+import com.technolifestyle.yaad.AskScope
+import com.technolifestyle.yaad.NotesAnswer
+import com.technolifestyle.yaad.Yaad
+import com.technolifestyle.yaad.runAsk
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 

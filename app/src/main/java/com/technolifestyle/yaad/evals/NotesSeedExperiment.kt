@@ -1,4 +1,4 @@
-package com.technolifestyle.yaad
+package com.technolifestyle.yaad.evals
 
 import com.technolifestyle.yaad.database.Note
 

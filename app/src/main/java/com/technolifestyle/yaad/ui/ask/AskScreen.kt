@@ -36,8 +36,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.technolifestyle.yaad.AskCompareResult
-import com.technolifestyle.yaad.AskModeScore
+import com.technolifestyle.yaad.evals.AskCompareResult
+import com.technolifestyle.yaad.evals.AskModeScore
 import com.technolifestyle.yaad.Citation
 import com.technolifestyle.yaad.NotesAnswer
 import com.technolifestyle.yaad.ui.theme.YaadTheme

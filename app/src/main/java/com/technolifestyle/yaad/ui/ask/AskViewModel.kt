@@ -3,11 +3,11 @@ package com.technolifestyle.yaad.ui.ask
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.technolifestyle.yaad.AskCompareResult
+import com.technolifestyle.yaad.evals.AskCompareResult
 import com.technolifestyle.yaad.LastAsk
 import com.technolifestyle.yaad.NotesAnswer
 import com.technolifestyle.yaad.Yaad
-import com.technolifestyle.yaad.compareRagVsAll
+import com.technolifestyle.yaad.evals.compareRagVsAll
 import com.technolifestyle.yaad.hasEmbeddingModel
 import com.technolifestyle.yaad.hasLocalAskModel
 import com.technolifestyle.yaad.indexSoon
