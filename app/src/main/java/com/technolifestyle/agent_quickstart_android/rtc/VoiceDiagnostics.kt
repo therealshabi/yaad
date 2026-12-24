@@ -1,4 +1,4 @@
-package com.androidengineers.agent_quickstart_android.rtc
+package com.technolifestyle.agent_quickstart_android.rtc
 
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow

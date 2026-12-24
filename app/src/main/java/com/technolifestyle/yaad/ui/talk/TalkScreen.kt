@@ -43,10 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.androidengineers.agent_quickstart_android.config.QuickstartConfig
-import com.androidengineers.agent_quickstart_android.ui.ConversationViewModel
-import com.technolifestyle.yaad.TalkButton
-import com.technolifestyle.yaad.VoiceScreen
+import com.technolifestyle.agent_quickstart_android.config.QuickstartConfig
+import com.technolifestyle.agent_quickstart_android.ui.ConversationViewModel
 import com.technolifestyle.yaad.evals.Suspicion
 import com.technolifestyle.yaad.evals.warningApprove
 import com.technolifestyle.yaad.tools.ApprovalGate

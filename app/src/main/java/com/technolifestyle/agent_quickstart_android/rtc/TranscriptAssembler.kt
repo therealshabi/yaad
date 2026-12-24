@@ -1,8 +1,8 @@
-package com.androidengineers.agent_quickstart_android.rtc
+package com.technolifestyle.agent_quickstart_android.rtc
 
-import com.androidengineers.agent_quickstart_android.model.TranscriptSpeaker
-import com.androidengineers.agent_quickstart_android.model.TranscriptTurn
-import com.androidengineers.agent_quickstart_android.model.TranscriptTurnStatus
+import com.technolifestyle.agent_quickstart_android.model.TranscriptSpeaker
+import com.technolifestyle.agent_quickstart_android.model.TranscriptTurn
+import com.technolifestyle.agent_quickstart_android.model.TranscriptTurnStatus
 import org.json.JSONObject
 
 data class TranscriptPayload(

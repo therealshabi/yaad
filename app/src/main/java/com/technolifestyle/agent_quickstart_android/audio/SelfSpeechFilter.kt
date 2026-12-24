@@ -1,4 +1,4 @@
-package com.androidengineers.agent_quickstart_android.audio
+package com.technolifestyle.agent_quickstart_android.audio
 
 import kotlin.math.max
 import java.util.Locale

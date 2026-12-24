@@ -1,4 +1,4 @@
-package com.androidengineers.agent_quickstart_android.config
+package com.technolifestyle.agent_quickstart_android.config
 
 import com.technolifestyle.yaad.BuildConfig
 

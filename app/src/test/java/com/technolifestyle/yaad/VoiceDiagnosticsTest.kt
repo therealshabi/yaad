@@ -1,6 +1,6 @@
 package com.technolifestyle.yaad
 
-import com.androidengineers.agent_quickstart_android.rtc.VoiceDiagnostics
+import com.technolifestyle.agent_quickstart_android.rtc.VoiceDiagnostics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

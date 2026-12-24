@@ -1,9 +1,9 @@
-package com.androidengineers.agent_quickstart_android.data
+package com.technolifestyle.agent_quickstart_android.data
 
-import com.androidengineers.agent_quickstart_android.model.AgentInviteResult
-import com.androidengineers.agent_quickstart_android.model.AgoraTokenBundle
-import com.androidengineers.agent_quickstart_android.model.BackendHealthResult
-import com.androidengineers.agent_quickstart_android.model.RenewalTokens
+import com.technolifestyle.agent_quickstart_android.model.AgentInviteResult
+import com.technolifestyle.agent_quickstart_android.model.AgoraTokenBundle
+import com.technolifestyle.agent_quickstart_android.model.BackendHealthResult
+import com.technolifestyle.agent_quickstart_android.model.RenewalTokens
 
 class ConversationRepository(
     private val api: ConversationAgoraApi = ConversationAgoraApi(),

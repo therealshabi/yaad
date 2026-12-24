@@ -1,13 +1,13 @@
-package com.androidengineers.agent_quickstart_android.ui
+package com.technolifestyle.agent_quickstart_android.ui
 
 import android.app.Application
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.androidengineers.agent_quickstart_android.config.QuickstartConfig
-import com.androidengineers.agent_quickstart_android.data.ConversationRepository
-import com.androidengineers.agent_quickstart_android.model.ConversationUiState
-import com.androidengineers.agent_quickstart_android.rtc.AgoraConversationSessionManager
+import com.technolifestyle.agent_quickstart_android.config.QuickstartConfig
+import com.technolifestyle.agent_quickstart_android.data.ConversationRepository
+import com.technolifestyle.agent_quickstart_android.model.ConversationUiState
+import com.technolifestyle.agent_quickstart_android.rtc.AgoraConversationSessionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive

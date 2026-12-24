@@ -1,10 +1,10 @@
-package com.androidengineers.agent_quickstart_android.ui
+package com.technolifestyle.agent_quickstart_android.ui
 
-import com.androidengineers.agent_quickstart_android.config.QuickstartConfig
-import com.androidengineers.agent_quickstart_android.model.AgentVisualState
-import com.androidengineers.agent_quickstart_android.model.ConversationUiState
-import com.androidengineers.agent_quickstart_android.model.SessionSnapshot
-import com.androidengineers.agent_quickstart_android.model.TranscriptTurnStatus
+import com.technolifestyle.agent_quickstart_android.config.QuickstartConfig
+import com.technolifestyle.agent_quickstart_android.model.AgentVisualState
+import com.technolifestyle.agent_quickstart_android.model.ConversationUiState
+import com.technolifestyle.agent_quickstart_android.model.SessionSnapshot
+import com.technolifestyle.agent_quickstart_android.model.TranscriptTurnStatus
 import io.agora.rtc2.Constants
 import java.util.Locale
 

@@ -1,15 +1,15 @@
-package com.androidengineers.agent_quickstart_android.rtc
+package com.technolifestyle.agent_quickstart_android.rtc
 
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import com.androidengineers.agent_quickstart_android.audio.AudioSessionManager
-import com.androidengineers.agent_quickstart_android.data.ConversationRepository
-import com.androidengineers.agent_quickstart_android.model.AgentConversationState
-import com.androidengineers.agent_quickstart_android.model.AgoraTokenBundle
-import com.androidengineers.agent_quickstart_android.model.RenewalTokens
-import com.androidengineers.agent_quickstart_android.model.SessionIssue
-import com.androidengineers.agent_quickstart_android.model.SessionSnapshot
+import com.technolifestyle.agent_quickstart_android.audio.AudioSessionManager
+import com.technolifestyle.agent_quickstart_android.data.ConversationRepository
+import com.technolifestyle.agent_quickstart_android.model.AgentConversationState
+import com.technolifestyle.agent_quickstart_android.model.AgoraTokenBundle
+import com.technolifestyle.agent_quickstart_android.model.RenewalTokens
+import com.technolifestyle.agent_quickstart_android.model.SessionIssue
+import com.technolifestyle.agent_quickstart_android.model.SessionSnapshot
 import io.agora.rtc2.ChannelMediaOptions
 import io.agora.rtc2.Constants
 import io.agora.rtc2.IRtcEngineEventHandler

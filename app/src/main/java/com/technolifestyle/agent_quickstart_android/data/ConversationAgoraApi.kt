@@ -1,10 +1,10 @@
-package com.androidengineers.agent_quickstart_android.data
+package com.technolifestyle.agent_quickstart_android.data
 
-import com.androidengineers.agent_quickstart_android.config.QuickstartConfig
-import com.androidengineers.agent_quickstart_android.model.AgentInviteResult
-import com.androidengineers.agent_quickstart_android.model.AgoraTokenBundle
-import com.androidengineers.agent_quickstart_android.model.BackendHealthResult
-import com.androidengineers.agent_quickstart_android.model.RenewalTokens
+import com.technolifestyle.agent_quickstart_android.config.QuickstartConfig
+import com.technolifestyle.agent_quickstart_android.model.AgentInviteResult
+import com.technolifestyle.agent_quickstart_android.model.AgoraTokenBundle
+import com.technolifestyle.agent_quickstart_android.model.BackendHealthResult
+import com.technolifestyle.agent_quickstart_android.model.RenewalTokens
 import com.google.gson.annotations.SerializedName
 import java.io.IOException
 import java.util.concurrent.TimeUnit

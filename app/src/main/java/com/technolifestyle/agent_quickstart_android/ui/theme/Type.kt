@@ -1,4 +1,4 @@
-package com.androidengineers.agent_quickstart_android.ui.theme
+package com.technolifestyle.agent_quickstart_android.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.FontFamily

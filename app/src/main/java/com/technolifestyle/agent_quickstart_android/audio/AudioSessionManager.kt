@@ -1,9 +1,9 @@
-package com.androidengineers.agent_quickstart_android.audio
+package com.technolifestyle.agent_quickstart_android.audio
 
 import android.content.Context
 import android.media.AudioManager
 import android.util.Log
-import com.androidengineers.agent_quickstart_android.model.AgentConversationState
+import com.technolifestyle.agent_quickstart_android.model.AgentConversationState
 import io.agora.rtc2.Constants
 import io.agora.rtc2.RtcEngine
 import kotlinx.coroutines.flow.MutableStateFlow

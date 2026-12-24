@@ -1,4 +1,4 @@
-package com.androidengineers.agent_quickstart_android.ui.theme
+package com.technolifestyle.agent_quickstart_android.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme

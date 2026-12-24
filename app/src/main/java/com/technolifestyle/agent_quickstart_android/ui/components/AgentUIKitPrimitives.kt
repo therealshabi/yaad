@@ -1,4 +1,4 @@
-package com.androidengineers.agent_quickstart_android.ui.components
+package com.technolifestyle.agent_quickstart_android.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background

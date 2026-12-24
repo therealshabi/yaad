@@ -28,9 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.androidengineers.agent_quickstart_android.rtc.VoiceDiagnostics
-import com.androidengineers.agent_quickstart_android.rtc.VoiceTiming
-import com.androidengineers.agent_quickstart_android.rtc.seconds
+import com.technolifestyle.agent_quickstart_android.rtc.VoiceDiagnostics
+import com.technolifestyle.agent_quickstart_android.rtc.VoiceTiming
+import com.technolifestyle.agent_quickstart_android.rtc.seconds
 import com.technolifestyle.yaad.ui.theme.YaadTheme
 
 @OptIn(ExperimentalMaterial3Api::class)

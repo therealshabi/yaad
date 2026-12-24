@@ -1,4 +1,4 @@
-package com.androidengineers.agent_quickstart_android.ui
+package com.technolifestyle.agent_quickstart_android.ui
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
@@ -62,22 +62,22 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.util.Locale
-import com.androidengineers.agent_quickstart_android.audio.TurnState
-import com.androidengineers.agent_quickstart_android.model.AgentVisualState
-import com.androidengineers.agent_quickstart_android.model.ConversationUiState
-import com.androidengineers.agent_quickstart_android.model.SessionIssue
-import com.androidengineers.agent_quickstart_android.model.TranscriptSpeaker
-import com.androidengineers.agent_quickstart_android.model.TranscriptTurn
-import com.androidengineers.agent_quickstart_android.model.TranscriptTurnStatus
-import com.androidengineers.agent_quickstart_android.ui.components.AgentAvatarBadge
-import com.androidengineers.agent_quickstart_android.ui.components.AgentButton
-import com.androidengineers.agent_quickstart_android.ui.components.AgentButtonVariant
-import com.androidengineers.agent_quickstart_android.ui.components.AgentCard
-import com.androidengineers.agent_quickstart_android.ui.components.AgentIconControlButton
-import com.androidengineers.agent_quickstart_android.ui.components.InfoField
-import com.androidengineers.agent_quickstart_android.ui.components.LabeledIconText
-import com.androidengineers.agent_quickstart_android.ui.components.StatusChip
-import com.androidengineers.agent_quickstart_android.ui.theme.AgentquickstartandroidTheme
+import com.technolifestyle.agent_quickstart_android.audio.TurnState
+import com.technolifestyle.agent_quickstart_android.model.AgentVisualState
+import com.technolifestyle.agent_quickstart_android.model.ConversationUiState
+import com.technolifestyle.agent_quickstart_android.model.SessionIssue
+import com.technolifestyle.agent_quickstart_android.model.TranscriptSpeaker
+import com.technolifestyle.agent_quickstart_android.model.TranscriptTurn
+import com.technolifestyle.agent_quickstart_android.model.TranscriptTurnStatus
+import com.technolifestyle.agent_quickstart_android.ui.components.AgentAvatarBadge
+import com.technolifestyle.agent_quickstart_android.ui.components.AgentButton
+import com.technolifestyle.agent_quickstart_android.ui.components.AgentButtonVariant
+import com.technolifestyle.agent_quickstart_android.ui.components.AgentCard
+import com.technolifestyle.agent_quickstart_android.ui.components.AgentIconControlButton
+import com.technolifestyle.agent_quickstart_android.ui.components.InfoField
+import com.technolifestyle.agent_quickstart_android.ui.components.LabeledIconText
+import com.technolifestyle.agent_quickstart_android.ui.components.StatusChip
+import com.technolifestyle.agent_quickstart_android.ui.theme.AgentquickstartandroidTheme
 
 private object VoiceAiLayout {
     val ScreenPadding = 20.dp

@@ -1,4 +1,4 @@
-package com.technolifestyle.yaad
+package com.technolifestyle.yaad.ui.talk
 
 import android.Manifest
 import android.app.Activity
@@ -37,9 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.androidengineers.agent_quickstart_android.config.QuickstartConfig
-import com.androidengineers.agent_quickstart_android.ui.ConversationScreen
-import com.androidengineers.agent_quickstart_android.ui.ConversationViewModel
+import com.technolifestyle.agent_quickstart_android.config.QuickstartConfig
+import com.technolifestyle.agent_quickstart_android.ui.ConversationScreen
+import com.technolifestyle.agent_quickstart_android.ui.ConversationViewModel
 import com.google.firebase.ai.type.FunctionCallPart
 import com.technolifestyle.yaad.agent.Step
 import com.technolifestyle.yaad.evals.Suspicion

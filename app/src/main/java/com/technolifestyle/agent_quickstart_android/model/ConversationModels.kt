@@ -1,6 +1,6 @@
-package com.androidengineers.agent_quickstart_android.model
+package com.technolifestyle.agent_quickstart_android.model
 
-import com.androidengineers.agent_quickstart_android.audio.TurnState
+import com.technolifestyle.agent_quickstart_android.audio.TurnState
 import io.agora.rtc2.Constants
 
 enum class TranscriptSpeaker {
