@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -167,7 +167,7 @@ fun AskScreen(
 				item { CompareCard(result) }
 			}
 
-			items(state.history, key = { it.question + it.answer.hashCode() }) { turn ->
+			itemsIndexed(state.history, key = { index, turn -> "$index:${turn.question}" }) { _, turn ->
 				AskTurnBlock(
 					turn = turn,
 					onOpenNote = onOpenNote,
@@ -256,7 +256,13 @@ private fun AskTurnBlock(
 			is NotesAnswer.NotInNotes -> NotInNotesCard(answer, turn.question, onSearchInstead, onOpenNote)
 		}
 		
-		if (turn.sourcesSent > 0) {
+		if (turn.cached) {
+			Text(
+				"Answered from cache. No Gemini call.",
+				style = MaterialTheme.typography.bodySmall,
+				color = colors.muted,
+			)
+		} else if (turn.sourcesSent > 0) {
 			Text(
 				"${turn.sourcesSent} pieces of your notes were sent to ${if (turn.offline) "Gemma" else "Gemini"}.",
 				style = MaterialTheme.typography.bodySmall,

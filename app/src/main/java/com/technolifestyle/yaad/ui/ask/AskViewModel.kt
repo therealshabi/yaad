@@ -8,6 +8,7 @@ import com.technolifestyle.yaad.LastAsk
 import com.technolifestyle.yaad.NotesAnswer
 import com.technolifestyle.yaad.Yaad
 import com.technolifestyle.yaad.evals.compareRagVsAll
+import com.technolifestyle.yaad.agent.notesVersion
 import com.technolifestyle.yaad.hasEmbeddingModel
 import com.technolifestyle.yaad.hasLocalAskModel
 import com.technolifestyle.yaad.indexSoon
@@ -24,6 +25,7 @@ data class AskTurn(
 	val sourcesSent: Int,
 	val searchedAs: String = question,
 	val offline: Boolean = false,
+	val cached: Boolean = false,
 )
 
 sealed interface AskUiState {
@@ -166,6 +168,25 @@ class AskViewModel(application: Application) : AndroidViewModel(application) {
 			)
 			try {
 				Yaad.index.catchUp()
+				if (!state.offline) {
+					val version = notesVersion(Yaad.notes)
+					Yaad.answers.get(question, version)?.let { hit ->
+						_ui.value = AskUiState.Idle(
+							history = state.history + AskTurn(
+								question = question,
+								answer = hit,
+								sourcesSent = 0,
+								offline = false,
+								cached = true,
+							),
+							draft = "",
+							offline = false,
+							localReady = state.localReady,
+							compare = state.compare,
+						)
+						return@launch
+					}
+				}
 				var sourcesSent = 0
 				val run = runAsk(
 					question = question,
@@ -183,6 +204,11 @@ class AskViewModel(application: Application) : AndroidViewModel(application) {
 						localReady = state.localReady,
 						compare = state.compare,
 					)
+				}
+				if (!state.offline) {
+					notesVersion(Yaad.notes).let { version ->
+						Yaad.answers.put(question, version, run.answer)
+					}
 				}
 				_ui.value = AskUiState.Idle(
 					history = state.history + AskTurn(
