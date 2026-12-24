@@ -4,12 +4,19 @@ import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.*
+import com.technolifestyle.yaad.checkReplySupport
+import com.technolifestyle.yaad.evals.fenceAssistantReply
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.LocalDateTime
 import kotlin.coroutines.cancellation.CancellationException
@@ -57,6 +64,7 @@ class ToolRunner(val tools: List<YaadTool>, private val approve: suspend (String
 
 private val assistantRules = """
 	- Look things up with searchNotes before you answer. You may search again if the first result isn't enough.
+	- Do not use world knowledge. If the notes do not contain a fact, say you could not find it.
 	- If the user asks for two actions, call every needed tool in this same reply.
 	- When you have an answer, reply with text. Do not call another tool in that reply.
 	- Use addToCalendar when they want an event on the calendar. That only opens
@@ -91,18 +99,67 @@ fun toolModel(tools: List<YaadTool>, extraRules: String = assistantRules) =
 internal const val ASK_ONCE_UNFINISHED =
 	"I looked in your notes but didn't finish. Ask me again."
 
+internal val noteReadTools = setOf("searchNotes", "listNotesByDateRange")
+
+fun noteSnippets(response: JsonObject): List<String> {
+	val results = response["results"] as? JsonArray ?: return emptyList()
+	return results.mapNotNull { element ->
+		val row = runCatching { element.jsonObject }.getOrNull() ?: return@mapNotNull null
+		fun field(key: String): String? {
+			val value = row[key] ?: return null
+			if (value is JsonNull) return null
+			return value.jsonPrimitive.contentOrNull?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+		}
+		listOfNotNull(field("title"), field("date"), field("text")).joinToString(" · ").ifBlank { null }
+	}
+}
+
 /** The model may search more than once. Stop when it answers in text, or after maxRounds. */
-suspend fun askOnce(message: String, runner: ToolRunner, maxRounds: Int = 6): String {
+suspend fun askOnce(
+	message: String,
+	runner: ToolRunner,
+	maxRounds: Int = 6,
+	check: suspend (reply: String, evidence: String) -> Pair<Boolean, String> = { reply, evidence ->
+		checkReplySupport(reply, evidence)
+	},
+): String {
+	val evidence = StringBuilder()
+	val snippets = mutableListOf<String>()
+	var usedNotes = false
+	var usedWrite = false
 	val chat = toolModel(runner.tools).startChat()
 	val first = chat.sendMessage(message)
-	return askLoop(first.text, first.functionCalls, maxRounds) { calls ->
+	val reply = askLoop(first.text, first.functionCalls, maxRounds) { calls ->
 		Log.i("YaadTools", "Function calls in one reply: ${calls.size}")
+		for (call in calls) {
+			if (call.name in noteReadTools) usedNotes = true
+			if (runner.tools.find { it.name == call.name }?.changesThings == true) usedWrite = true
+		}
 		val results = runToolCalls(runner, calls)
-		val reply = chat.sendMessage(content {
+		results.forEach { part ->
+			if (part.name in noteReadTools) {
+				evidence.appendLine(part.response.toString())
+				snippets += noteSnippets(part.response)
+			}
+		}
+		val next = chat.sendMessage(content {
 			results.forEach { part(it) }
 		})
-		reply.text to reply.functionCalls
+		next.text to next.functionCalls
 	}
+	if (reply.isBlank() || reply == ASK_ONCE_UNFINISHED) return reply
+	val evidenceText = evidence.toString().trim()
+	val judged = if (usedNotes && evidenceText.isNotBlank()) check(reply, evidenceText) else null
+	return fenceAssistantReply(
+		reply = reply,
+		userMessage = message,
+		evidence = evidenceText,
+		snippets = snippets,
+		usedNotes = usedNotes,
+		usedWrite = usedWrite,
+		supported = judged?.first,
+		reason = judged?.second.orEmpty(),
+	)
 }
 
 internal suspend fun askLoop(
