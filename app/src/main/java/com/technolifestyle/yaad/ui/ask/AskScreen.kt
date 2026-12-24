@@ -253,7 +253,7 @@ private fun AskTurnBlock(
 		}
 		when (val answer = turn.answer) {
 			is NotesAnswer.Grounded -> GroundedCard(answer, onOpenNote)
-			is NotesAnswer.NotInNotes -> NotInNotesCard(answer, turn.question, onSearchInstead)
+			is NotesAnswer.NotInNotes -> NotInNotesCard(answer, turn.question, onSearchInstead, onOpenNote)
 		}
 		
 		if (turn.sourcesSent > 0) {
@@ -281,12 +281,10 @@ private fun GroundedCard(
 		verticalArrangement = Arrangement.spacedBy(10.dp),
 	) {
 		Text(answer.text, style = MaterialTheme.typography.bodyLarge, color = colors.brand)
-		Text("From your notes:", style = MaterialTheme.typography.labelLarge, color = colors.muted)
-		answer.citations.forEach { citation ->
-			CitationRow(citation = citation, onClick = {
-				onOpenNote(citation.source.note.id, citation.quote)
-			})
+		if (answer.reason.isNotBlank()) {
+			Text(answer.reason, style = MaterialTheme.typography.bodySmall, color = colors.muted)
 		}
+		CitationList(answer.citations, onOpenNote)
 	}
 }
 
@@ -318,10 +316,26 @@ private fun CitationRow(citation: Citation, onClick: () -> Unit) {
 }
 
 @Composable
+private fun CitationList(
+	citations: List<Citation>,
+	onOpenNote: (Long, String) -> Unit,
+) {
+	if (citations.isEmpty()) return
+	val colors = YaadTheme.colors
+	Text("From your notes:", style = MaterialTheme.typography.labelLarge, color = colors.muted)
+	citations.forEach { citation ->
+		CitationRow(citation = citation, onClick = {
+			onOpenNote(citation.source.note.id, citation.quote)
+		})
+	}
+}
+
+@Composable
 private fun NotInNotesCard(
 	answer: NotesAnswer.NotInNotes,
 	question: String,
 	onSearchInstead: (String) -> Unit,
+	onOpenNote: (Long, String) -> Unit,
 ) {
 	val colors = YaadTheme.colors
 	Column(
@@ -338,6 +352,7 @@ private fun NotInNotesCard(
 			color = colors.muted,
 		)
 		Text(answer.why, style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+		CitationList(answer.citations, onOpenNote)
 		OutlinedButton(
 			onClick = { onSearchInstead(question) },
 			modifier = Modifier.fillMaxWidth().height(44.dp),

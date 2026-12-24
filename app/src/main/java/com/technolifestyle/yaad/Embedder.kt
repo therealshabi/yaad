@@ -18,10 +18,16 @@ import com.technolifestyle.yaad.database.Note
 import com.technolifestyle.yaad.database.NoteDao
 import com.technolifestyle.yaad.database.toBytes
 import com.technolifestyle.yaad.database.toFloats
+import com.technolifestyle.yaad.evals.SUPPORT_SYSTEM
+import com.technolifestyle.yaad.evals.applySupportCheck
 import com.technolifestyle.yaad.evals.buildSafePrompt
 import com.technolifestyle.yaad.evals.citeable
 import com.technolifestyle.yaad.evals.fenceAnswer
 import com.technolifestyle.yaad.evals.outputProblems
+import com.technolifestyle.yaad.evals.parseSupportReason
+import com.technolifestyle.yaad.evals.parseSupported
+import com.technolifestyle.yaad.evals.supportEvidence
+import com.technolifestyle.yaad.evals.supportPrompt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -570,6 +576,29 @@ fun notesModelNamed(name: String = ASK_MODEL_LITE, safe: Boolean = false) =
 
 val notesModel get() = notesModelNamed()
 
+private val supportSchema = Schema.obj(
+	mapOf(
+		"supported" to Schema.boolean(
+			"true only if every fact in the ANSWER is in the EVIDENCE. Spelling and grammar fixes are allowed. New names, places, amounts, dates or conclusions are not.",
+		),
+		"quote" to Schema.string("Exact words from the EVIDENCE that the decision rests on, copied, under 20 words"),
+		"reason" to Schema.string("One short sentence. What the EVIDENCE supports, or what it actually contains if the ANSWER goes beyond it."),
+	)
+)
+
+private val supportModel by lazy {
+	Firebase.ai(backend = GenerativeBackend.googleAI())
+		.generativeModel(
+			modelName = ASK_MODEL_LITE,
+			systemInstruction = content { text(SUPPORT_SYSTEM.trimIndent()) },
+			generationConfig = generationConfig {
+				temperature = 0f
+				responseMimeType = "application/json"
+				responseSchema = supportSchema
+			},
+		)
+}
+
 val rewriteModel by lazy {
 	Firebase.ai(backend = GenerativeBackend.googleAI())
 		.generativeModel(
@@ -625,8 +654,12 @@ fun tokenCount(reply: GenerateContentResponse): Int? =
 data class Citation(val source: Source, val quote: String)
 
 sealed interface NotesAnswer {
-	data class Grounded(val text: String, val citations: List<Citation>) : NotesAnswer
-	data class NotInNotes(val why: String) : NotesAnswer
+	data class Grounded(
+		val text: String,
+		val citations: List<Citation>,
+		val reason: String = "",
+	) : NotesAnswer
+	data class NotInNotes(val why: String, val citations: List<Citation> = emptyList()) : NotesAnswer
 }
 
 private fun String.plain() = lowercase().replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
@@ -742,7 +775,13 @@ suspend fun runAsk(
 		val reply = retryGemini { notesModelNamed(modelName, safe = safe).generateContent(prompt) }
 		val raw = reply.text.orEmpty()
 		val parsed = checkAnswer(raw, sources)
-		val (answer, fenceProblems) = applyAskFence(parsed, sources, safe)
+		val (fenced, fenceProblems) = applyAskFence(parsed, sources, safe)
+		val (answer, supportProblems) = if (safe) {
+			onProgress("Checking the answer…", sources.size)
+			checkSupport(fenced)
+		} else {
+			fenced to emptyList()
+		}
 		AskRun(
 			answer = answer,
 			sourcesSent = sources.size,
@@ -752,7 +791,7 @@ suspend fun runAsk(
 			raw = raw,
 			sources = sources,
 			ragMatches = gathered.matches,
-			fenceProblems = fenceProblems,
+			fenceProblems = fenceProblems + supportProblems,
 			pinned = pinned,
 		)
 	}
@@ -775,4 +814,27 @@ private fun applyAskFence(
 	val problems = outputProblems(answer.text, sources)
 	if (problems.isEmpty()) return answer to emptyList()
 	return fenceAnswer(answer, sources) to problems
+}
+
+private suspend fun checkSupport(answer: NotesAnswer): Pair<NotesAnswer, List<String>> {
+	if (answer !is NotesAnswer.Grounded) return answer to emptyList()
+	val evidence = supportEvidence(answer.citations)
+	val raw = retryGemini {
+		supportModel.generateContent(supportPrompt(evidence, answer.text))
+	}
+	val json = raw.text.orEmpty()
+	return applySupportCheck(
+		answer,
+		supported = parseSupported(json),
+		reason = parseSupportReason(json),
+		evidence = evidence,
+	)
+}
+
+suspend fun checkReplySupport(reply: String, evidence: String): Pair<Boolean, String> {
+	if (reply.isBlank() || evidence.isBlank()) return false to ""
+	val json = retryGemini {
+		supportModel.generateContent(supportPrompt(evidence, reply))
+	}.text.orEmpty()
+	return parseSupported(json) to parseSupportReason(json)
 }
