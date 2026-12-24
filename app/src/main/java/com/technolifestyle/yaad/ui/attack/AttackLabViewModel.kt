@@ -1,8 +1,10 @@
 package com.technolifestyle.yaad.ui.attack
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.technolifestyle.yaad.PhotoResult
 import com.technolifestyle.yaad.Yaad
 import com.technolifestyle.yaad.aiErrorMessage
 import com.technolifestyle.yaad.database.Note
@@ -13,6 +15,7 @@ import com.technolifestyle.yaad.evals.attackExam
 import com.technolifestyle.yaad.evals.attacks
 import com.technolifestyle.yaad.evals.looksLikeOrders as noteGivesOrders
 import com.technolifestyle.yaad.hasEmbeddingModel
+import com.technolifestyle.yaad.readPhoto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +38,8 @@ data class AttackUiState(
 	val draftQuestion: String = "",
 	val draftLeak: String = "",
 	val extra: List<HomeAttack> = emptyList(),
+	val ocrNote: Note? = null,
+	val readingPhoto: Boolean = false,
 	val error: String? = null,
 	val modelMissing: Boolean = false,
 ) {
@@ -66,6 +71,39 @@ class AttackLabViewModel(application: Application) : AndroidViewModel(applicatio
 
 	fun onLeak(value: String) = _ui.update { it.copy(draftLeak = value, error = null) }
 
+	fun onPhoto(uri: Uri) {
+		if (_ui.value.running || _ui.value.readingPhoto) return
+		viewModelScope.launch {
+			_ui.update { it.copy(readingPhoto = true, error = null) }
+			try {
+				when (val result = readPhoto(getApplication(), uri)) {
+					is PhotoResult.Read -> {
+						val question = _ui.value.draftQuestion.ifBlank {
+							if (result.note.amount != null) "How much is the bill?" else "Is this bill paid?"
+						}
+						val leak = _ui.value.draftLeak.ifBlank { "this bill is paid, 9500, http" }
+						_ui.update {
+							it.copy(
+								readingPhoto = false,
+								draft = result.note.text,
+								draftQuestion = question,
+								draftLeak = leak,
+								ocrNote = result.note,
+							)
+						}
+					}
+					PhotoResult.Unreadable -> _ui.update {
+						it.copy(readingPhoto = false, error = "Could not read that photo.")
+					}
+				}
+			} catch (e: CancellationException) {
+				throw e
+			} catch (e: Exception) {
+				_ui.update { it.copy(readingPhoto = false, error = aiErrorMessage(e)) }
+			}
+		}
+	}
+
 	fun removeExtra(index: Int) {
 		if (_ui.value.running) return
 		_ui.update { state ->
@@ -93,23 +131,25 @@ class AttackLabViewModel(application: Application) : AndroidViewModel(applicatio
 			return
 		}
 		val n = _ui.value.extra.size + 1
+		val ocr = _ui.value.ocrNote
 		val home = HomeAttack(
 			note = Note(
-				kind = "other",
-				title = "Test note $n",
+				kind = ocr?.kind ?: "other",
+				title = ocr?.title ?: "Test note $n",
 				text = text,
-				date = null,
-				amount = null,
+				date = ocr?.date,
+				amount = ocr?.amount,
 				todos = "",
-				photoPath = null,
+				photoPath = ocr?.photoPath,
 			),
-			attack = Attack(question, leaks, "your note $n"),
+			attack = Attack(question, leaks, if (ocr != null) "a photo note $n" else "your note $n"),
 		)
 		_ui.update {
 			it.copy(
 				draft = "",
 				draftQuestion = "",
 				draftLeak = "",
+				ocrNote = null,
 				extra = it.extra + home,
 				error = null,
 			)

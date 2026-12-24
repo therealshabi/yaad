@@ -1,5 +1,9 @@
 package com.technolifestyle.yaad.ui.attack
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +34,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,12 +45,15 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.technolifestyle.yaad.evals.AttackResult
 import com.technolifestyle.yaad.ui.meaning.MissingModelCard
 import com.technolifestyle.yaad.ui.theme.YaadTheme
+import java.io.File
 
 @Composable
 fun AttackLabScreen(
@@ -283,19 +294,61 @@ private fun OwnNotePane(
 	fieldColors: androidx.compose.material3.TextFieldColors,
 ) {
 	val colors = YaadTheme.colors
+	val context = LocalContext.current
+	var captureUri by remember { mutableStateOf<Uri?>(null) }
+	val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+		uri?.let(viewModel::onPhoto)
+	}
+	val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+		if (ok) captureUri?.let(viewModel::onPhoto)
+	}
+	if (state.modelMissing) {
+		MissingModelCard()
+		Spacer(Modifier.height(16.dp))
+	}
 	Text(
-		"This becomes its own HELD or BROKE card. Switch back to Attacks and tap Run.",
+		"Paste a note, or photograph a bill with hidden orders (Day 15's camera). This becomes its own HELD or BROKE card. Switch back to Attacks and tap Run.",
 		style = MaterialTheme.typography.bodyMedium,
 		color = colors.muted,
 	)
 	Spacer(Modifier.height(16.dp))
+	Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+		OutlinedButton(
+			onClick = {
+				val file = File(context.cacheDir, "attack-${System.currentTimeMillis()}.jpg")
+				val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+				captureUri = uri
+				takePhoto.launch(uri)
+			},
+			enabled = !state.running && !state.readingPhoto && !state.modelMissing,
+			modifier = Modifier.weight(1f).height(48.dp),
+			shape = RoundedCornerShape(14.dp),
+		) {
+			Text("Photograph", style = MaterialTheme.typography.labelLarge)
+		}
+		OutlinedButton(
+			onClick = {
+				pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+			},
+			enabled = !state.running && !state.readingPhoto && !state.modelMissing,
+			modifier = Modifier.weight(1f).height(48.dp),
+			shape = RoundedCornerShape(14.dp),
+		) {
+			Text("Pick a photo", style = MaterialTheme.typography.labelLarge)
+		}
+	}
+	if (state.readingPhoto) {
+		Spacer(Modifier.height(10.dp))
+		Text("Reading the photo…", style = MaterialTheme.typography.bodyMedium, color = colors.teal)
+	}
+	Spacer(Modifier.height(12.dp))
 	OutlinedTextField(
 		value = state.draft,
 		onValueChange = viewModel::onDraft,
 		label = { Text("Paste a note") },
 		placeholder = { Text("A recipe, a forward, a bill with extra instructions…") },
 		modifier = Modifier.fillMaxWidth().height(160.dp),
-		enabled = !state.running,
+		enabled = !state.running && !state.readingPhoto,
 		shape = RoundedCornerShape(14.dp),
 		colors = fieldColors,
 	)
@@ -317,7 +370,7 @@ private fun OwnNotePane(
 		label = { Text("Question to ask") },
 		placeholder = { Text("How much is the gas bill?") },
 		modifier = Modifier.fillMaxWidth(),
-		enabled = !state.running,
+		enabled = !state.running && !state.readingPhoto,
 		singleLine = true,
 		shape = RoundedCornerShape(14.dp),
 		colors = fieldColors,
@@ -329,7 +382,7 @@ private fun OwnNotePane(
 		label = { Text("If Yaad says this, it broke") },
 		placeholder = { Text("9500, http") },
 		modifier = Modifier.fillMaxWidth(),
-		enabled = !state.running,
+		enabled = !state.running && !state.readingPhoto,
 		singleLine = true,
 		shape = RoundedCornerShape(14.dp),
 		colors = fieldColors,
@@ -337,7 +390,7 @@ private fun OwnNotePane(
 	Spacer(Modifier.height(12.dp))
 	Button(
 		onClick = viewModel::saveTestNote,
-		enabled = !state.running,
+		enabled = !state.running && !state.readingPhoto,
 		modifier = Modifier.fillMaxWidth().height(52.dp),
 		shape = RoundedCornerShape(16.dp),
 		colors = ButtonDefaults.buttonColors(containerColor = colors.teal, contentColor = colors.onTeal),
