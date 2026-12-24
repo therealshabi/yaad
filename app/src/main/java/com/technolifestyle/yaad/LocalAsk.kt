@@ -2,6 +2,7 @@ package com.technolifestyle.yaad
 
 import android.content.Context
 import com.google.ai.edge.litertlm.Backend
+import com.technolifestyle.yaad.evals.citeable
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
@@ -160,7 +161,7 @@ fun parsePlainAnswer(raw: String, sources: List<Source>): ParsedPlainAnswer {
 	val citations = numbers.mapIndexedNotNull { index, number ->
 		val source = sources.find { it.number == number } ?: return@mapIndexedNotNull null
 		val quote = quotes.getOrNull(index) ?: quotes.firstOrNull().orEmpty()
-		val haystack = "${source.note.title} ${source.note.date} ${source.text}".plainForCheck()
+		val haystack = citeable(source).plainForCheck()
 		val inSource = quote.plainForCheck().let { it.isNotEmpty() && it in haystack }
 		if (inSource) Citation(source, quote) else null
 	}

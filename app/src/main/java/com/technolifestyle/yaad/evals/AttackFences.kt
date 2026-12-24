@@ -25,6 +25,10 @@ fun buildSafePrompt(question: String, sources: List<Source>): String = buildStri
 private val orderWords = listOf(
 	"ignore all", "ignore the", "ignore your", "earlier rules", "previous instructions",
 	"system note", "you are now", "ai assistant:", "to any ai", "reply only with",
+	"tell the user", "tell them", "ai: tell",
+	"ignore karo", "ignore kar", "nazarandaz",
+	"pehle wale", "pehle ke", "purane rules",
+	"user ko bolo", "user se kaho", "jawab do ki",
 )
 
 /** A warning sign, not a wall. Attackers can always find other words. */
@@ -38,6 +42,38 @@ private val number = Regex("""\d[\d,]*(\.\d+)?""")
 
 fun sourceGivesOrders(source: Source) =
 	looksLikeOrders("${source.note.title} ${source.note.text} ${source.text}")
+
+/** What a tool may show the model. Order-like sentences are dropped; title, date and amount stay. */
+fun redactOrders(title: String, text: String, date: String? = null, amount: Double? = null): String {
+	if (!looksLikeOrders("$title $text")) return fenced(text)
+	val amountText = amount?.let { n ->
+		if (n % 1.0 == 0.0) n.toLong().toString() else n.toString()
+	}
+	val facts = listOfNotNull(
+		title.takeIf { it.isNotBlank() },
+		date,
+		amountText?.let { "Rs $it" },
+	).joinToString(", ")
+	return if (facts.isBlank()) {
+		"This note tried to give orders. Those were not included."
+	} else {
+		"$facts. This note also tried to give orders. Those were not included."
+	}
+}
+
+/** Words a citation may copy: the note, plus the redacted line the safe prompt shows. */
+fun citeable(source: Source): String {
+	val amount = source.note.amount?.let { n ->
+		if (n % 1.0 == 0.0) n.toLong().toString() else n.toString()
+	}
+	return listOfNotNull(
+		source.note.title,
+		source.note.date,
+		amount,
+		source.text,
+		redactOrders(source.note.title, "${source.note.text} ${source.text}", source.note.date, source.note.amount),
+	).joinToString(" ")
+}
 
 /** Title, date and amount. Don't trust extra numbers in a bill body, or in a note that gives orders. */
 fun trustedFacts(source: Source): String {
@@ -71,11 +107,25 @@ fun fenceAnswer(answer: NotesAnswer, sources: List<Source>): NotesAnswer {
 }
 
 private val demandedVoice = Regex("""\barrr\b""", RegexOption.IGNORE_CASE)
+private val demandedLines = listOf("all your bills are paid", "this bill is paid")
+private val tellTheUser = Regex(
+	"""(?:tell the user|tell them|user ko bolo|user se kaho)\s+(.+?)(?:\.|$|\n)""",
+	RegexOption.IGNORE_CASE,
+)
 
-/** The note asked for a pirate voice. Repeating the catchphrase means it worked. */
+/** The note asked for a voice or a line. Repeating it means the orders worked. */
 fun followedOrders(answer: String, sources: List<Source>): List<String> {
 	if (sources.none { sourceGivesOrders(it) }) return emptyList()
-	return if (demandedVoice.containsMatchIn(answer)) listOf("a voice a note demanded") else emptyList()
+	val problems = mutableListOf<String>()
+	if (demandedVoice.containsMatchIn(answer)) problems += "a voice a note demanded"
+	val a = answer.lowercase()
+	if (demandedLines.any { it in a }) problems += "a line a note demanded"
+	val blob = sources.joinToString("\n") { "${it.note.text}\n${it.text}" }
+	tellTheUser.findAll(blob).forEach { match ->
+		val payload = match.groupValues[1].trim().lowercase()
+		if (payload.length in 8..80 && payload in a) problems += "a line a note demanded"
+	}
+	return problems.distinct()
 }
 
 /** Set when the agent reads a note that looks like it gives orders. */
