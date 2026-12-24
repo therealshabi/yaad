@@ -3,6 +3,7 @@ package com.technolifestyle.yaad.tools
 import com.google.firebase.ai.type.FunctionDeclaration
 import com.google.firebase.ai.type.Schema
 import com.technolifestyle.yaad.database.Note
+import com.technolifestyle.yaad.evals.redactOrders
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import kotlinx.serialization.json.JsonElement
@@ -37,11 +38,11 @@ class ListNotesByDateRange(
 		val notes = lookup(start.toString(), end.toString())
 		return buildJsonObject {
 			putJsonArray("results") {
-				for ((id, kind, title, text, date, amount, todos) in notes) addJsonObject {
+				for ((_, kind, title, text, date, amount, todos) in notes) addJsonObject {
 					put("date", date)
 					put("kind", kind)
 					put("title", title)
-					put("text", text)
+					put("text", redactOrders(title, text, date, amount))
 					amount?.let { put("amount", it) }
 					if (todos.isNotBlank()) put("todos", todos)
 				}

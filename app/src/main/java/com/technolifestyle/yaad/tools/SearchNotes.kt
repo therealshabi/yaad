@@ -5,6 +5,7 @@ import com.google.firebase.ai.type.Schema
 import com.technolifestyle.yaad.Source
 import com.technolifestyle.yaad.evals.Suspicion
 import com.technolifestyle.yaad.evals.looksLikeOrders
+import com.technolifestyle.yaad.evals.redactOrders
 import com.technolifestyle.yaad.gather
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -47,7 +48,7 @@ class SearchNotes(
 					addJsonObject {
 						put("title", s.note.title)
 						put("date", s.note.date)
-						put("text", s.text)
+						put("text", redactOrders(s.note.title, "${s.note.text} ${s.text}", s.note.date, s.note.amount))
 					}
 				}
 			}
