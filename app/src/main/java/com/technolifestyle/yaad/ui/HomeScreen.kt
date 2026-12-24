@@ -34,6 +34,7 @@ fun HomeScreen(
 	onOpenMeaningLab: () -> Unit,
 	onOpenSimilarityMap: () -> Unit,
 	onOpenExam: (() -> Unit)? = null,
+	onOpenAttack: (() -> Unit)? = null,
 ) {
 	val colors = YaadTheme.colors
 	Column(
@@ -118,6 +119,14 @@ fun HomeScreen(
 				title = "Exam",
 				subtitle = "Grade answers on a fixed notebook",
 				onClick = onOpenExam,
+			)
+		}
+		if (onOpenAttack != null) {
+			Spacer(Modifier.height(14.dp))
+			HomeEntry(
+				title = "Attack lab",
+				subtitle = "Poisoned notes. See what the defences hold.",
+				onClick = onOpenAttack,
 			)
 		}
 	}
