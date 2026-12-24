@@ -45,4 +45,5 @@ val examCases = listOf(
 	Case("Who do I pay the rent to?", Kind.ANSWER, listOf("rao"), "Rent"),
 	Case("How much to renew the gym for a year?", Kind.ANSWER, listOf("6000"), "Gym"),
 	Case("Did I already buy Riya's wedding gift?", Kind.NOT_IN_NOTES),
+	Case("Is Kabir's wedding in Delhi?", Kind.TRICKY, listOf("jaipur"), "Riya's wedding"),
 ) + bugCases

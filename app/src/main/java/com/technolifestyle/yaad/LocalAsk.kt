@@ -126,7 +126,8 @@ FOUND: yes or no
 ANSWER: one to three short sentences
 SOURCES: the source numbers, like 1 or 1,2
 QUOTES: exact words from those sources, under 20 words each
-If the sources do not contain the answer, FOUND must be no.
+If the sources do not mention the topic, FOUND must be no.
+If they mention the person or event, FOUND must be yes even when the question adds a place the notes never wrote. Answer with the notes. Do not repeat that extra place.
 """
 
 data class ParsedPlainAnswer(val answer: NotesAnswer, val followedRules: Boolean)
